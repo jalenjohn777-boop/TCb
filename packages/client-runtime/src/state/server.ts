@@ -2109,6 +2109,11 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:process-diagnostics",
       tag: WS_METHODS.serverGetProcessDiagnostics,
     }),
+    // TCb: the proxy in effect on that machine; the connection settings page reads it.
+    networkProxy: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:network-proxy",
+      tag: WS_METHODS.serverGetNetworkProxy,
+    }),
     hostResources: createEnvironmentQueryAtomFamily(runtime, {
       label: "environment-data:server:host-resources",
       idleTtlMs: 0,

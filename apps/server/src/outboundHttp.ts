@@ -26,6 +26,34 @@ export function installHttp1FetchDispatcher(): void {
   );
 }
 
+let proxyDispatcherInstalled = false;
+
+/**
+ * TCb: makes the server's own fetch follow the proxy variables now in process.env. With no proxy it
+ * puts back what startup chose, and leaves Node's own dispatcher alone if no proxy was ever set.
+ */
+export function applyFetchProxyFromEnvironment(active: boolean): void {
+  if (!active && !proxyDispatcherInstalled) return;
+  const undici = requireUndici("undici") as typeof Undici;
+  if (active) {
+    // Reads HTTP(S)_PROXY / NO_PROXY when constructed, so a later change needs a new agent.
+    undici.setGlobalDispatcher(
+      new undici.EnvHttpProxyAgent({
+        allowH2: false,
+        clientFactory: (origin) => new undici.Pool(origin, { allowH2: false }),
+      }),
+    );
+    proxyDispatcherInstalled = true;
+    return;
+  }
+  undici.setGlobalDispatcher(
+    builtinFetchUsesHttp2(process.versions.undici)
+      ? new undici.Agent({ allowH2: false })
+      : new undici.Agent(),
+  );
+  proxyDispatcherInstalled = false;
+}
+
 /** Avoids uncaught idle-timeout errors on h2 streams (https://github.com/nodejs/undici/issues/5936). */
 export function keepOutboundFetchOnHttp1(): void {
   if (builtinFetchUsesHttp2(process.versions.undici)) installHttp1FetchDispatcher();

@@ -132,6 +132,7 @@ import * as PreviewAgentActivity from "./preview/PreviewAgentActivity.ts";
 import * as DesktopBrowserChannel from "./preview/DesktopBrowserChannel.ts";
 import * as ServerBrowserStream from "./preview/ServerBrowserStream.ts";
 import * as PreviewBrowser from "./preview/PreviewBrowser.ts";
+import * as NetworkProxy from "./networkProxy/NetworkProxy.ts";
 import * as ProcessRunner from "./processRunner.ts";
 import * as GitManager from "./git/GitManager.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
@@ -912,6 +913,10 @@ const layerRuntimeDependencies = layerRuntimeCoreDependencies.pipe(
   // GitVcsDriver.layer is memoized and some of its build sites live outside this file, so the
   // fetch interval goes in context here, before the first build captures it.
   Layer.provideMerge(VcsAutomaticFetchInterval.layer.pipe(Layer.provide(layerServerSettings))),
+  // TCb: built before the layers above, so agents and provider probes start with the proxy set.
+  Layer.provideMerge(
+    NetworkProxy.layer.pipe(Layer.provide(ProcessRunner.layer), Layer.provide(layerServerSettings)),
+  ),
   Layer.provide(NetService.layer),
 );
 

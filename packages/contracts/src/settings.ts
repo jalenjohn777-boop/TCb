@@ -1447,6 +1447,13 @@ export const CloudSpeechCredentials = Schema.Struct({
 export const ImportPathMapping = Schema.Struct({ from: TrimmedString, to: TrimmedString });
 export type ImportPathMapping = typeof ImportPathMapping.Type;
 
+/**
+ * TCb: where the proxy the agents and the server's own requests use comes from. `system` follows
+ * the operating system's proxy setting, `manual` uses `networkProxyUrl`, `off` clears any proxy.
+ */
+export const NetworkProxyMode = Schema.Literals(["system", "manual", "off"]);
+export type NetworkProxyMode = typeof NetworkProxyMode.Type;
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1638,6 +1645,13 @@ export const ServerSettings = Schema.Struct({
   importPathMappings: Schema.Array(ImportPathMapping).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
+  networkProxyMode: NetworkProxyMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed("system" as const)),
+  ),
+  /** Used in `manual` mode, e.g. `http://127.0.0.1:7890`. */
+  networkProxyUrl: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  /** Used in `manual` mode: hosts that skip the proxy, in NO_PROXY form. */
+  networkProxyBypass: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   textGenerationModelSelection: ModelSelection.pipe(
     Schema.withDecodingDefault(
       Effect.succeed({
@@ -2301,6 +2315,9 @@ export const ServerSettingsPatch = Schema.Struct({
   addProjectBaseDirectory: Schema.optionalKey(TrimmedString),
   ghqCloneLayout: Schema.optionalKey(Schema.Boolean),
   importPathMappings: Schema.optionalKey(Schema.Array(ImportPathMapping)),
+  networkProxyMode: Schema.optionalKey(NetworkProxyMode),
+  networkProxyUrl: Schema.optionalKey(TrimmedString),
+  networkProxyBypass: Schema.optionalKey(TrimmedString),
   textGenerationModelSelection: Schema.optionalKey(ModelSelectionPatch),
   threadTitleInstructions: Schema.optionalKey(TrimmedString),
   branchNamingMode: Schema.optionalKey(BranchNamingMode),
