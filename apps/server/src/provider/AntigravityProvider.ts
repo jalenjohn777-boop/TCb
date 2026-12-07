@@ -1,4 +1,7 @@
-import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
+import {
+  resolveProviderProbeTimeoutMs,
+  retryOnceOnTimeout,
+} from "@t3tools/provider-core/server/snapshotProbe";
 import {
   ANTIGRAVITY_DEFAULT_MODEL,
   ProviderDriverKind,
@@ -412,7 +415,11 @@ export const makeAntigravityProvider = Effect.fn("makeAntigravityProvider")(func
       HEALTH_CHECK_TIMEOUT_MS,
       options.environment,
     );
-    const result = yield* options.probe.pipe(Effect.timeoutOption(timeoutMs), Effect.result);
+    const result = yield* options.probe.pipe(
+      Effect.timeoutOption(timeoutMs),
+      (check) => retryOnceOnTimeout(check, "Antigravity health check"),
+      Effect.result,
+    );
     const initialized =
       Result.isSuccess(result) && Option.isSome(result.success) ? result.success.value : undefined;
     const failure = Result.isFailure(result) ? result.failure : undefined;

@@ -523,7 +523,10 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       >
         {!warning ? (
           <p className="ms-7 whitespace-pre-wrap break-words py-1 text-sm leading-relaxed text-foreground/80">
-            {item.failure.message}
+            {/* TCb: a final error shows its prepared text, which explains a lost sign-in first. */}
+            {item.retry === undefined
+              ? (workEntry.detail ?? item.failure.message)
+              : item.failure.message}
           </p>
         ) : null}
         {verificationUrl !== undefined ? (

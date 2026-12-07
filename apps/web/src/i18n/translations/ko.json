@@ -21866,7 +21866,6 @@
   "1cd72a49f267eed6": "Follow system proxy",
   "624305202b522cb9": "No proxy",
   "5bdb146aacebe086": "Proxy",
-  "423ec25dd262b473": "Codex, Claude, Antigravity and TCb's own requests use this proxy. Agents already running keep the proxy they started with until they restart.",
   "6a737c9c80c5ef75": "Proxy mode",
   "7b882e4b54f19b3b": "Following the system proxy reads the Windows proxy setting, including an auto-config script, each time it is applied.",
   "ac1e9a80619dbce5": "Reset proxy mode to default",
@@ -21901,5 +21900,19 @@
   "635cd13f9c4bb540": "proxy system proxy http_proxy https_proxy no_proxy pac clash vpn network",
   "b037fd9fc81ada3d": ["Proxy ", { "i": 1, "v": "v" }],
   "a933d968de6db395": "Proxy problem",
-  "d46eecf511571abf": "Direct"
+  "d46eecf511571abf": "Direct",
+  "0abe2496762d0fac": "The network proxy is off now",
+  "9cd7993151e21de5": ["The network proxy is now ", ["proxy"]],
+  "29999975c18e51f1": "New tasks use it. Agents still working switch to it when their current task ends.",
+  "9792c29477181663": "Codex, Claude, Antigravity and TCb's own requests use this proxy. When it changes, idle agents restart on the new proxy at once; agents still working switch when their current task ends.",
+  "a336e8d9a96a0f04": [
+    "Still on the old proxy until their current task ends:",
+    " ",
+    { "i": 1, "v": "v" }
+  ],
+  "54cb42617a374258": [["provider"], " is signed out"],
+  "4fd54ce51fa4cbad": "Sign in again, then send your message again.",
+  "32111e0efc4c768e": "Sign in again",
+  "9052ec822facbcc8": "Sign-in expired",
+  "08b7ae11d8dd80de": "This agent's sign-in no longer works. Sign in again, then send your message again."
 }

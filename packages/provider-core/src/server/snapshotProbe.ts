@@ -13,6 +13,7 @@ import type {
   ServerProviderUsageLimits,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as PlatformError from "effect/PlatformError";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
@@ -45,18 +46,41 @@ export const isWindowsCommandNotFound = Effect.fn("isWindowsCommandNotFound")(fu
 export const DEFAULT_TIMEOUT_MS = 4_000;
 export const AUTH_PROBE_TIMEOUT_MS = 10_000;
 
+/**
+ * TCb: provider checks get twice upstream's deadlines. Behind a proxy a cold start of Codex
+ * measured 19.8s against its 20s limit, so a healthy provider could show as failed.
+ */
+export const PROBE_TIMEOUT_FACTOR = 2;
+
 export const resolveProviderProbeTimeoutMs = (
   provider: string,
   defaultTimeoutMs: number,
   environment: NodeJS.ProcessEnv = process.env,
 ): number => {
+  const widenedTimeoutMs = defaultTimeoutMs * PROBE_TIMEOUT_FACTOR;
   const timeoutMs = Number(environment[`T3CODE_${provider.toUpperCase()}_PROBE_TIMEOUT_MS`]);
   // Overrides only extend: callers nest these deadlines and size optional work inside them
   // against the defaults. Node timers overflow above a signed 32-bit delay.
-  return Number.isInteger(timeoutMs) && timeoutMs > defaultTimeoutMs && timeoutMs <= 2_147_483_647
+  return Number.isInteger(timeoutMs) && timeoutMs > widenedTimeoutMs && timeoutMs <= 2_147_483_647
     ? timeoutMs
-    : defaultTimeoutMs;
+    : widenedTimeoutMs;
 };
+
+/**
+ * TCb: runs a check that yields None on timeout once more before the timeout counts, so one slow
+ * start does not mark a provider as failed. Errors other than the timeout are not retried.
+ */
+export const retryOnceOnTimeout = <A, E, R>(
+  check: Effect.Effect<Option.Option<A>, E, R>,
+  label: string,
+): Effect.Effect<Option.Option<A>, E, R> =>
+  check.pipe(
+    Effect.filterOrElse(Option.isSome, () =>
+      Effect.logWarning(`${label} timed out; checking once more before reporting it.`).pipe(
+        Effect.andThen(check),
+      ),
+    ),
+  );
 
 export const COMPACT_SLASH_COMMAND = {
   name: "compact",

@@ -55,7 +55,7 @@ export function NetworkProxySettings() {
       <SettingsSection
         id="network-proxy"
         title={gt`Proxy`}
-        description={gt`Codex, Claude, Antigravity and TCb's own requests use this proxy. Agents already running keep the proxy they started with until they restart.`}
+        description={gt`Codex, Claude, Antigravity and TCb's own requests use this proxy. When it changes, idle agents restart on the new proxy at once; agents still working switch when their current task ends.`}
       >
         <SettingsRow
           serverScoped
@@ -287,6 +287,14 @@ export function NetworkProxyStatusText({ status }: { readonly status: NetworkPro
         <span className="break-all text-xs">
           <T>
             Skips the proxy: <Var>{status.noProxy}</Var>
+          </T>
+        </span>
+      ) : null}
+      {status.restartPending.length > 0 ? (
+        <span className="text-warning-foreground">
+          <T>
+            Still on the old proxy until their current task ends:{" "}
+            <Var>{status.restartPending.join(", ")}</Var>
           </T>
         </span>
       ) : null}

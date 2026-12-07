@@ -429,7 +429,10 @@ export const ChatHeader = memo(function ChatHeader({
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
-      <NetworkProxyIndicator environmentId={activeThreadEnvironmentId} />
+      <NetworkProxyIndicator
+        key={activeThreadEnvironmentId}
+        environmentId={activeThreadEnvironmentId}
+      />
     </div>
   );
 });

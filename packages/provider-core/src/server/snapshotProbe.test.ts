@@ -3,6 +3,7 @@ import type { ModelCapabilities } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { createModelCapabilities } from "@t3tools/shared/model";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -10,7 +11,9 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import {
   isCommandMissingCause,
+  PROBE_TIMEOUT_FACTOR,
   resolveProviderProbeTimeoutMs,
+  retryOnceOnTimeout,
   parseGenericCliVersion,
   providerModelsFromSettings,
   spawnAndCollect,
@@ -119,9 +122,57 @@ describe("resolveProviderProbeTimeoutMs", () => {
   it.each(["codex"])("uses only %s's readiness override", (provider) => {
     const key = `T3CODE_${provider.toUpperCase()}_PROBE_TIMEOUT_MS`;
     expect(resolveProviderProbeTimeoutMs(provider, 25000, { [key]: "60000" })).toBe(60000);
-    expect(resolveProviderProbeTimeoutMs(provider, 25000, { [key]: "1000" })).toBe(25000);
     expect(
       resolveProviderProbeTimeoutMs(provider, 25000, { T3CODE_OTHER_PROBE_TIMEOUT_MS: "60000" }),
-    ).toBe(25000);
+    ).toBe(25000 * PROBE_TIMEOUT_FACTOR);
   });
+
+  it("widens the default and lets an override only extend the widened deadline", () => {
+    const env = (value: string) => ({ T3CODE_CODEX_PROBE_TIMEOUT_MS: value });
+    expect(resolveProviderProbeTimeoutMs("codex", 20000, {})).toBe(40000);
+    expect(resolveProviderProbeTimeoutMs("codex", 20000, env("30000"))).toBe(40000);
+    expect(resolveProviderProbeTimeoutMs("codex", 20000, env("1000"))).toBe(40000);
+    expect(resolveProviderProbeTimeoutMs("codex", 20000, env("90000"))).toBe(90000);
+  });
+});
+
+describe("retryOnceOnTimeout", () => {
+  const counted = (results: ReadonlyArray<Option.Option<string>>) => {
+    let calls = 0;
+    const check = Effect.sync(() => results[Math.min(calls++, results.length - 1)]!);
+    return { check, calls: () => calls };
+  };
+
+  it.effect("returns the first answer without checking again", () =>
+    Effect.gen(function* () {
+      const probe = counted([Option.some("ready")]);
+      expect(yield* retryOnceOnTimeout(probe.check, "test")).toEqual(Option.some("ready"));
+      expect(probe.calls()).toBe(1);
+    }),
+  );
+
+  it.effect("checks once more after a timeout and keeps the second answer", () =>
+    Effect.gen(function* () {
+      const recovered = counted([Option.none(), Option.some("ready")]);
+      expect(yield* retryOnceOnTimeout(recovered.check, "test")).toEqual(Option.some("ready"));
+      expect(recovered.calls()).toBe(2);
+
+      const stuck = counted([Option.none()]);
+      expect(yield* retryOnceOnTimeout(stuck.check, "test")).toEqual(Option.none());
+      expect(stuck.calls()).toBe(2);
+    }),
+  );
+
+  it.effect("does not retry a failure that is not a timeout", () =>
+    Effect.gen(function* () {
+      let calls = 0;
+      const failing = Effect.suspend(() => {
+        calls++;
+        return Effect.fail("broken" as const);
+      });
+      const result = yield* retryOnceOnTimeout(failing, "test").pipe(Effect.flip);
+      expect(result).toBe("broken");
+      expect(calls).toBe(1);
+    }),
+  );
 });

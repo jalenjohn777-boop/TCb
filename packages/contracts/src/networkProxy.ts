@@ -29,6 +29,11 @@ export const NetworkProxyStatus = Schema.Struct({
   systemSetting: Schema.NullOr(Schema.String),
   /** Why the system setting could not be read or used, if it could not. */
   problem: Schema.NullOr(Schema.String),
+  /**
+   * Agents still running with the proxy they started with after it changed; each restarts with
+   * the new proxy once its current work ends. Display names.
+   */
+  restartPending: Schema.Array(Schema.String),
   checkedAt: IsoDateTime,
 });
 export type NetworkProxyStatus = typeof NetworkProxyStatus.Type;

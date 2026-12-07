@@ -11,7 +11,7 @@ import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import { Alert, AlertAction, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
-import { CircleAlertIcon, XIcon } from "lucide-react";
+import { CircleAlertIcon, LogInIcon, XIcon } from "lucide-react";
 import { OpenAI } from "../Icons";
 import { ChatGptUsageButton } from "../settings/ChatGptUsageButton";
 import { ExpandableText } from "../settings/ExpandableText";
@@ -84,17 +84,22 @@ export const ThreadErrorBanner = memo(function ThreadErrorBanner({
   onDismiss,
   errorClass,
   errorCode,
+  signIn,
 }: {
   error: string | null;
   errorClass?: OrchestrationV2ProviderFailureClass | null;
   errorCode?: string | null;
   onDismiss?: () => void;
+  /** TCb: set when the turn failed because the agent's sign-in stopped working. */
+  signIn?: { readonly providerName: string; readonly onSignIn: () => void } | null;
 }) {
   const gt = useGT();
   if (!error) return null;
   const workspaceLimit = errorCode === CHATGPT_WORKSPACE_USAGE_LIMIT_CODE;
   const chatGptLimit = workspaceLimit || errorCode === CHATGPT_USAGE_LIMIT_CODE;
-  const variant = errorClass === "usage_limit" || chatGptLimit ? "warning" : "error";
+  const signedOut = !chatGptLimit && signIn != null ? signIn : null;
+  const variant =
+    errorClass === "usage_limit" || chatGptLimit || signedOut !== null ? "warning" : "error";
   return (
     <div className="pointer-events-auto mx-auto w-fit max-w-[min(48rem,calc(100%-2rem))] pt-3">
       <Alert variant={variant} surface="glass" controlAlignment="first-line" data-variant={variant}>
@@ -115,13 +120,28 @@ export const ThreadErrorBanner = memo(function ThreadErrorBanner({
                 </p>
               ) : null}
             </div>
+          ) : signedOut !== null ? (
+            <div className="space-y-1">
+              <p className="font-medium">
+                {gt`${{ provider: signedOut.providerName }} is signed out`}
+              </p>
+              <p>{gt`Sign in again, then send your message again.`}</p>
+              <div className="text-muted-foreground">
+                <ExpandableText text={error} collapsedText={getThreadErrorBannerMessage(error)} />
+              </div>
+            </div>
           ) : (
             <ExpandableText text={error} collapsedText={getThreadErrorBannerMessage(error)} />
           )}
         </AlertDescription>
-        {(chatGptLimit || onDismiss) && (
+        {(chatGptLimit || signedOut !== null || onDismiss) && (
           <AlertAction>
-            {workspaceLimit ? (
+            {signedOut !== null ? (
+              <Button variant="default" size="sm" onClick={signedOut.onSignIn}>
+                <LogInIcon />
+                <T>Sign in again</T>
+              </Button>
+            ) : workspaceLimit ? (
               <Button variant="default" size="sm" onClick={copyAdminRequest}>
                 <T>Copy request for admin</T>
               </Button>

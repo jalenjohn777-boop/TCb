@@ -1,4 +1,7 @@
-import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
+import {
+  resolveProviderProbeTimeoutMs,
+  retryOnceOnTimeout,
+} from "@t3tools/provider-core/server/snapshotProbe";
 import {
   type ClaudeSettings,
   type ModelCapabilities,
@@ -713,6 +716,7 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
     Effect.timeoutOption(
       resolveProviderProbeTimeoutMs("claude", CLAUDE_VERSION_CHECK_TIMEOUT_MS, resolvedEnvironment),
     ),
+    (check) => retryOnceOnTimeout(check, "Claude version check"),
     Effect.result,
   );
 
@@ -781,8 +785,16 @@ export const checkClaudeProviderStatus = Effect.fn("checkClaudeProviderStatus")(
   const updateRequiredModels = resolveClaudeUpdateRequiredModels(modelCatalog, parsedVersion);
   const versionUpgradeMessage = formatClaudeVersionUpgradeMessage(modelCatalog, parsedVersion);
 
+  // TCb: one timed-out account check is run again before it counts; the cache keeps no failure.
   const probeResult = resolveCapabilities
-    ? yield* resolveCapabilities(claudeSettings).pipe(Effect.result)
+    ? yield* resolveCapabilities(claudeSettings).pipe(
+        Effect.catchIf(Cause.isTimeoutError, () =>
+          Effect.logWarning(
+            "Claude account check timed out; checking once more before reporting it.",
+          ).pipe(Effect.andThen(resolveCapabilities(claudeSettings))),
+        ),
+        Effect.result,
+      )
     : undefined;
   const capabilities =
     probeResult && Result.isSuccess(probeResult) ? probeResult.success : undefined;

@@ -1823,6 +1823,84 @@ it.effect(
     }),
 );
 
+it.effect(
+  "ProviderSessionManagerV2 releases an instance's idle sessions and keeps the busy one",
+  () =>
+    Effect.gen(function* () {
+      const state = yield* Ref.make(emptyState);
+      yield* Effect.gen(function* () {
+        const eventSink = yield* EventSink.EventSinkV2;
+        const idAllocator = yield* IdAllocator.IdAllocatorV2;
+        const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+        const now = yield* DateTime.now;
+        const working = ThreadId.make("thread-provider-session-manager-proxy-working");
+        const idle = ThreadId.make("thread-provider-session-manager-proxy-idle");
+        const workingSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId: working,
+        });
+        const idleSessionId = yield* idAllocator.allocate.providerSession({
+          providerInstanceId: modelSelection.instanceId,
+          threadId: idle,
+        });
+        yield* eventSink.write({
+          events: [
+            yield* makeThreadCreatedEvent({ idAllocator, threadId: working, now }),
+            yield* makeThreadCreatedEvent({ idAllocator, threadId: idle, now }),
+          ],
+        });
+        const runtime = yield* manager.open({
+          threadId: working,
+          providerSessionId: workingSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        yield* manager.open({
+          threadId: idle,
+          providerSessionId: idleSessionId,
+          modelSelection,
+          runtimePolicy,
+        });
+        const runId = idAllocator.derive.run({ threadId: working, ordinal: 1 });
+        yield* runtime.startTurn({
+          appThread: (yield* projectionStore.getThreadProjection(working)).thread,
+          threadId: working,
+          runId,
+          runOrdinal: 1,
+          providerTurnOrdinal: 1,
+          attemptId: idAllocator.derive.runAttempt({ runId, attemptOrdinal: 1 }),
+          rootNodeId: idAllocator.derive.rootNode({ runId }),
+          providerThread: makeProviderThread({
+            idAllocator,
+            threadId: working,
+            providerSessionId: workingSessionId,
+            now,
+            nativeThreadId: `native-${working}`,
+          }),
+          message: {
+            createdBy: "user",
+            creationSource: "web",
+            messageId: yield* idAllocator.allocate.message({ threadId: working, ordinal: 1 }),
+            text: "turn",
+            attachments: [],
+          },
+          modelSelection,
+          runtimePolicy,
+        });
+
+        const kept = yield* manager.releaseInstanceUnlessBusy({
+          instanceId: modelSelection.instanceId,
+          detail: "proxy changed",
+        });
+
+        assert.equal(kept, 1);
+        assert.isTrue(yield* manager.isLive(workingSessionId));
+        assert.isFalse(yield* manager.isLive(idleSessionId));
+      }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60 * 60_000 })));
+    }),
+);
+
 it.effect.each([
   { resume: "native resume", supportsNativeResume: true, minutes: 2 },
   { resume: "no native resume", supportsNativeResume: false, minutes: 30 },

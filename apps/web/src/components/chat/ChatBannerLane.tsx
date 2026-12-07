@@ -5,7 +5,11 @@ import type {
   ServerProvider,
   ThreadId,
 } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
 import type { Dispatch, SetStateAction } from "react";
+import { formatProviderDriverKindLabel } from "../../providerModels";
+import { requestProviderSignIn } from "../settings/providerSignInRouting";
+import { isProviderLoginFailure } from "../../lib/providerLoginFailure";
 import {
   dismissProviderStatusBannerForSession,
   ProviderStatusBanner,
@@ -19,6 +23,8 @@ import { dismissThreadErrorBannerForSession, ThreadErrorBanner } from "./ThreadE
 export function ChatBannerLane(props: {
   environmentId: EnvironmentId;
   providerStatus: ServerProvider | null;
+  /** The provider the thread runs on, its banner shown or not; a lost sign-in names it. */
+  threadProvider: ServerProvider | null;
   providerStatusDismissalKey: string | null;
   onOpenProviderSetup: (instanceId: ProviderInstanceId) => void;
   threadId: ThreadId;
@@ -40,7 +46,31 @@ export function ChatBannerLane(props: {
     threadErrorBannerKey,
     setThreadError,
     setThreadErrorBannerDismissTick,
+    threadProvider,
   } = props;
+  const navigate = useNavigate();
+  // TCb: a turn that failed on a lost sign-in offers to sign in again, which opens that
+  // provider's settings and starts the sign-in there.
+  const signIn =
+    threadProvider !== null &&
+    (threadProvider.setup?.canAuthenticate === true || threadProvider.driver === "antigravity") &&
+    isProviderLoginFailure({ error: threadError, code: threadErrorCode })
+      ? {
+          providerName:
+            threadProvider.displayName?.trim() ||
+            formatProviderDriverKindLabel(threadProvider.driver),
+          onSignIn: () => {
+            requestProviderSignIn(props.environmentId, threadProvider.instanceId);
+            void navigate({
+              to: "/settings/providers",
+              search: {
+                environmentId: props.environmentId,
+                instanceId: threadProvider.instanceId,
+              },
+            });
+          },
+        }
+      : null;
   return (
     <div className="chat-banner-lane pointer-events-none absolute top-0 z-30 flex flex-col">
       <ProviderStatusBanner
@@ -53,6 +83,7 @@ export function ChatBannerLane(props: {
         error={threadError}
         errorClass={threadErrorClass}
         errorCode={threadErrorCode}
+        signIn={signIn}
         onDismiss={() => {
           setThreadError(threadId, null);
           dismissThreadErrorBannerForSession(threadErrorBannerKey);

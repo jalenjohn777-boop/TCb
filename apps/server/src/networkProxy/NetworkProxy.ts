@@ -8,7 +8,9 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
+import * as Schedule from "effect/Schedule";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
@@ -27,16 +29,23 @@ import {
 } from "./systemProxy.ts";
 
 /**
- * TCb: keeps the proxy variables of the server process in line with the proxy setting, so every
- * agent started afterwards and the server's own fetch use the same proxy. Agents already running
- * keep the environment they started with.
+ * TCb: keeps the proxy variables of the server process in line with the proxy setting and, when
+ * following the system, with the system proxy as it changes. The server's own fetch follows at
+ * once; provider instances copy the environment when built, so they are rebuilt on `changes`.
  */
 export class NetworkProxy extends Context.Service<
   NetworkProxy,
   {
     readonly status: (input: NetworkProxyStatusInput) => Effect.Effect<NetworkProxyStatus>;
+    /** Each status whose proxy address or bypass list differs from the one applied before. */
+    readonly changes: Stream.Stream<NetworkProxyStatus>;
+    /** Records which agents still wait to restart with the current proxy, for the status. */
+    readonly setRestartPending: (names: ReadonlyArray<string>) => Effect.Effect<void>;
   }
 >()("t3/networkProxy/NetworkProxy") {}
+
+/** How often the system proxy is read again while following it. */
+export const SYSTEM_PROXY_POLL_INTERVAL = "60 seconds";
 
 /** What the operating system says, before the setting decides what to do with it. */
 export type SystemProxyReading =
@@ -265,6 +274,8 @@ export const make = Effect.fn("NetworkProxy.make")(function* (options?: {
 
   const lock = yield* Semaphore.make(1);
   const statusRef = yield* Ref.make<NetworkProxyStatus | null>(null);
+  const changes = yield* PubSub.unbounded<NetworkProxyStatus>();
+  const restartPendingRef = yield* Ref.make<ReadonlyArray<string>>([]);
 
   const apply = (settings: ProxySettings) =>
     lock.withPermit(
@@ -280,6 +291,7 @@ export const make = Effect.fn("NetworkProxy.make")(function* (options?: {
           noProxy: decision.noProxy,
           systemSetting: decision.systemSetting,
           problem: decision.problem,
+          restartPending: yield* Ref.get(restartPendingRef),
           checkedAt: DateTime.formatIso(yield* DateTime.now),
         };
         const previous = yield* Ref.getAndSet(statusRef, status);
@@ -290,6 +302,12 @@ export const make = Effect.fn("NetworkProxy.make")(function* (options?: {
             proxyUrl: status.proxyUrl,
             problem: status.problem,
           });
+        }
+        if (
+          previous !== null &&
+          (previous.proxyUrl !== status.proxyUrl || previous.noProxy !== status.noProxy)
+        ) {
+          yield* PubSub.publish(changes, status);
         }
         return status;
       }),
@@ -322,13 +340,26 @@ export const make = Effect.fn("NetworkProxy.make")(function* (options?: {
     Effect.forkScoped,
   );
 
+  // Proxy apps switch the system proxy on and off while TCb runs; notice it without a restart.
+  yield* currentSettings.pipe(
+    Effect.flatMap((settings) =>
+      settings.networkProxyMode === "system" ? apply(settings) : Effect.void,
+    ),
+    Effect.repeat(Schedule.spaced(SYSTEM_PROXY_POLL_INTERVAL)),
+    Effect.delay(SYSTEM_PROXY_POLL_INTERVAL),
+    Effect.forkScoped,
+  );
+
   const status = Effect.fn("NetworkProxy.status")(function* (input: NetworkProxyStatusInput) {
     const known = yield* Ref.get(statusRef);
-    if (known !== null && input.refresh !== true) return known;
-    return yield* apply(yield* currentSettings);
+    const current =
+      known !== null && input.refresh !== true ? known : yield* apply(yield* currentSettings);
+    return { ...current, restartPending: yield* Ref.get(restartPendingRef) };
   });
 
-  return NetworkProxy.of({ status });
+  const setRestartPending = (names: ReadonlyArray<string>) => Ref.set(restartPendingRef, names);
+
+  return NetworkProxy.of({ status, changes: Stream.fromPubSub(changes), setRestartPending });
 });
 
 export const layer = Layer.effect(NetworkProxy, make());

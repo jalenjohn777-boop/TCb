@@ -319,6 +319,15 @@ export interface ProviderSessionManagerV2Shape {
     readonly detail?: string;
   }) => Effect.Effect<boolean, ProviderSessionManagerV2Error>;
   /**
+   * TCb: releases every session of the instance that has no busy turn, run, background task or
+   * live request on any thread it serves. Succeeds with how many sessions were kept for that work,
+   * so a caller can come back once they are idle.
+   */
+  readonly releaseInstanceUnlessBusy: (input: {
+    readonly instanceId: ProviderInstanceId;
+    readonly detail: string;
+  }) => Effect.Effect<number, ProviderSessionManagerV2Error>;
+  /**
    * Other threads with a run or background work on this session's shared process; empty when
    * it serves one thread.
    */
@@ -3976,6 +3985,46 @@ export const layerWithOptions = (
           if (!released) yield* scheduleIdleReleaseInternal(input.providerSessionId);
           return released;
         }),
+        releaseInstanceUnlessBusy: Effect.fn("ProviderSessionManager.releaseInstanceUnlessBusy")(
+          function* (input) {
+            const entries = [...(yield* Ref.get(sessions)).values()].filter(
+              (entry) => entry.runtime.instanceId === input.instanceId,
+            );
+            let kept = 0;
+            for (const entry of entries) {
+              const providerSessionId = entry.runtime.providerSessionId;
+              // Work that outlives a turn needs the process too; an unreadable thread may still
+              // be working, so it keeps the session.
+              const unfinished = Effect.forEach([...entry.attachedThreadIds], (threadId) =>
+                Effect.zipWith(
+                  projectionStore.getThreadRecords(threadId, ["runs", "runtimeRequests"], {
+                    runtimeRequestStatuses: ["pending"],
+                  }),
+                  projectionStore.getThreadShell(threadId),
+                  ({ runs, runtimeRequests }, shell) =>
+                    runs.some((run) => WORKING_RUN_STATUSES.has(run.status)) ||
+                    (shell?.pendingBackgroundTasks?.length ?? 0) > 0 ||
+                    runtimeRequests.some(
+                      (request) =>
+                        request.responseCapability.type === "live" &&
+                        request.responseCapability.providerSessionId === providerSessionId,
+                    ),
+                ).pipe(Effect.orElseSucceed(() => true)),
+              ).pipe(Effect.map((working) => working.some(Boolean)));
+              const key = sessionKey(providerSessionId);
+              yield* releaseEntry({
+                providerSessionId,
+                reason: "manual_shutdown",
+                detail: input.detail,
+                // No turn counts as the caller's own: any busy turn keeps the session.
+                keepIfBusyOtherThan: { providerThreadIds: [], throughRunOrdinal: 0 },
+                keepIf: unfinished,
+              });
+              if ((yield* Ref.get(sessions)).get(key)?.scope === entry.scope) kept++;
+            }
+            return kept;
+          },
+        ),
         otherWorkingThreads: Effect.fn("ProviderSessionManager.otherWorkingThreads")(
           function* (input) {
             const entry = (yield* Ref.get(sessions)).get(sessionKey(input.providerSessionId));

@@ -53,6 +53,7 @@ import {
   type TurnDiffSummary,
 } from "./types";
 import { m, type MessageResolver } from "./i18n/messages";
+import { isProviderLoginFailure } from "./lib/providerLoginFailure";
 import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
 import { shallow } from "zustand/vanilla/shallow";
@@ -331,16 +332,32 @@ function projectedWorkEntryTone(item: OrchestrationV2TurnItem): WorkLogEntry["to
   }
 }
 
-function providerErrorPresentation(
+// TCb: the server stores its default error title as English text, not as a message to look up,
+// so a stored default is shown through the UI language like the fallback. Other titles stay.
+const SERVER_DEFAULT_ERROR_TITLES = new Set(["Provider error", "Usage limit reached"]);
+
+export function providerErrorPresentation(
   item: Extract<OrchestrationV2TurnItem, { readonly type: "error" }>,
   resolve: MessageResolver = m,
 ): { readonly label: string; readonly detail: string } {
   if (item.retry === undefined) {
+    if (
+      item.failure.class !== "usage_limit" &&
+      isProviderLoginFailure({ error: item.failure.message, code: item.failure.code })
+    ) {
+      return {
+        label: resolve(msg("Sign-in expired")),
+        detail: `${resolve(msg("This agent's sign-in no longer works. Sign in again, then send your message again."))}\n\n${item.failure.message}`,
+      };
+    }
+    const title = item.title?.trim();
     return {
       label:
         item.failure.class === "usage_limit"
           ? resolve(msg("Usage limit reached"))
-          : item.title?.trim() || resolve(msg("Provider error")),
+          : title && !SERVER_DEFAULT_ERROR_TITLES.has(title)
+            ? title
+            : resolve(msg("Provider error")),
       detail: item.failure.message,
     };
   }

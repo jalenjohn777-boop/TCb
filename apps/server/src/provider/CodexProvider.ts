@@ -1,4 +1,7 @@
-import { resolveProviderProbeTimeoutMs } from "@t3tools/provider-core/server/snapshotProbe";
+import {
+  resolveProviderProbeTimeoutMs,
+  retryOnceOnTimeout,
+} from "@t3tools/provider-core/server/snapshotProbe";
 import { pipe } from "effect/Function";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
@@ -1217,6 +1220,7 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     // Process teardown can outlast the work budget without discarding a completed snapshot.
     Effect.timeoutOption(Duration.millis(probeTimeoutMs)),
     Effect.scoped,
+    (check) => retryOnceOnTimeout(check, "Codex provider status check"),
     Effect.result,
   );
 

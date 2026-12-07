@@ -14,7 +14,7 @@ import type {
   ServerProvider,
 } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { CopyIcon } from "lucide-react";
 
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
@@ -29,7 +29,11 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { SettingsRow } from "./settingsLayout";
 import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { readProviderAuthCallbackMode } from "./providerSignInRouting";
+import {
+  hasProviderSignInRequest,
+  readProviderAuthCallbackMode,
+  takeProviderSignInRequest,
+} from "./providerSignInRouting";
 
 const ProviderAuthTerminal = lazy(() => import("./ProviderAuthTerminal"));
 
@@ -137,6 +141,37 @@ export function ProviderAuthenticationSection({
     setPending(false);
     return succeeded;
   }
+
+  const startSignIn = () =>
+    run(() =>
+      start({
+        environmentId,
+        input: {
+          instanceId,
+          callbackMode: readProviderAuthCallbackMode(environmentId),
+          ...(methodId && auth?.methods?.some((method) => method.id === methodId)
+            ? { methodId }
+            : {}),
+        },
+      }),
+    );
+  const canStartSignIn =
+    !disabled &&
+    !active &&
+    !needsExternalSetup &&
+    provider.setup?.canAuthenticate !== false &&
+    provider.enabled &&
+    provider.installed &&
+    Boolean(auth);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- starts the sign-in the chat's "Sign in again" asked for, once this account's state has loaded.
+  useEffect(() => {
+    if (!canStartSignIn || !hasProviderSignInRequest(environmentId, instanceId)) return;
+    // Taken in the timer, so a development double run that cancels the first still starts one.
+    const timer = window.setTimeout(() => {
+      if (takeProviderSignInRequest(environmentId, instanceId)) void startSignIn();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [canStartSignIn, environmentId, instanceId, startSignIn]);
 
   async function send(response: ProviderAuthResponse) {
     if (!auth?.flowId || !interaction) return false;
@@ -308,20 +343,7 @@ export function ProviderAuthenticationSection({
                 size="sm"
                 variant="outline"
                 disabled={disabled || !provider.enabled || !provider.installed || !auth}
-                onClick={() =>
-                  void run(() =>
-                    start({
-                      environmentId,
-                      input: {
-                        instanceId,
-                        callbackMode: readProviderAuthCallbackMode(environmentId),
-                        ...(methodId && auth?.methods?.some((method) => method.id === methodId)
-                          ? { methodId }
-                          : {}),
-                      },
-                    }),
-                  )
-                }
+                onClick={() => void startSignIn()}
               >
                 {signedIn
                   ? gt`Change account`

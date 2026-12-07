@@ -57,3 +57,38 @@ export function readChatGptSignInRouting(environmentId: EnvironmentId) {
     primaryAuthEnvironmentId,
   };
 }
+
+// TCb: a sign-in asked for elsewhere, such as the chat's "Sign in again", that the provider's
+// settings start as soon as they show. One request at a time; showing it consumes it, and one
+// not consumed within a minute lapses, so a later visit to the settings does not start one.
+const SIGN_IN_REQUEST_TTL_MS = 60_000;
+let requestedSignIn: { readonly key: string; readonly at: number } | null = null;
+const signInKey = (environmentId: EnvironmentId, instanceId: string) =>
+  `${environmentId}\u0000${instanceId}`;
+
+export function requestProviderSignIn(environmentId: EnvironmentId, instanceId: string): void {
+  requestedSignIn = { key: signInKey(environmentId, instanceId), at: Date.now() };
+}
+
+export function hasProviderSignInRequest(
+  environmentId: EnvironmentId,
+  instanceId: string,
+): boolean {
+  return (
+    requestedSignIn !== null &&
+    requestedSignIn.key === signInKey(environmentId, instanceId) &&
+    Date.now() - requestedSignIn.at <= SIGN_IN_REQUEST_TTL_MS
+  );
+}
+
+export function takeProviderSignInRequest(
+  environmentId: EnvironmentId,
+  instanceId: string,
+): boolean {
+  if (requestedSignIn === null || requestedSignIn.key !== signInKey(environmentId, instanceId)) {
+    return false;
+  }
+  const fresh = Date.now() - requestedSignIn.at <= SIGN_IN_REQUEST_TTL_MS;
+  requestedSignIn = null;
+  return fresh;
+}
