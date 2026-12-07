@@ -1103,6 +1103,18 @@ export const make = Effect.gen(function* () {
     return isExcludedProjectPath(realPath, realT3Dirs) ? Option.none() : stats;
   });
 
+  // TCb: a recorded folder that is itself a link (a Windows junction or a symlink) is offered as
+  // the folder it points to, so a project reached through a link keeps its real name and path.
+  // Links further up the path are left alone: they are usually system ones (macOS /var).
+  const linkTargetPath = Effect.fn("AgentSessionScanner.linkTargetPath")(function* (
+    directory: string,
+  ) {
+    if (Option.isNone(yield* fileSystem.readLink(directory).pipe(Effect.option))) {
+      return directory;
+    }
+    return yield* fileSystem.realPath(directory).pipe(Effect.orElseSucceed(() => directory));
+  });
+
   // Paths whose own read outlived the deadline, mapped to when they may be read
   // again. Without this every later scan would wait out the deadline again for
   // each phase that touches them.
@@ -1282,7 +1294,7 @@ export const make = Effect.gen(function* () {
         } else {
           projects.set(resolved, {
             key: yield* directoryIdentity(resolved, stats.value),
-            path: resolved,
+            path: yield* linkTargetPath(resolved),
             git: gitIdentity._tag === "Repository" ? gitIdentity.git : null,
             worktreeGitDir: null,
           });

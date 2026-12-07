@@ -707,6 +707,69 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
       }),
     );
 
+    it.effect("offers a folder reached through a link as the folder it points to", () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const nowMs = Date.parse("2026-12-07T12:00:00.000Z");
+        yield* TestClock.setTime(nowMs);
+        const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+        const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+        const homeDir = yield* makeTempDir("t3code-home-");
+        const realDir = path.join(homeDir, "Documents", "ChatGPT", "real-project");
+        const plainDir = path.join(homeDir, "Documents", "ChatGPT", "plain-project");
+        const linkDir = path.join(homeDir, "Documents", "Codex", "2026-11-13", "linked-chat");
+        yield* fileSystem.makeDirectory(realDir, { recursive: true });
+        yield* fileSystem.makeDirectory(plainDir, { recursive: true });
+        yield* fileSystem.makeDirectory(path.dirname(linkDir), { recursive: true });
+        // Junctions need no symlink privilege on Windows; other platforms ignore the type.
+        NodeFS.symlinkSync(realDir, linkDir, "junction");
+        for (const [index, cwd, message] of [
+          [1, linkDir, "Made through the link"],
+          [2, plainDir, "Made in a plain folder"],
+        ] as const) {
+          const id = `019a5f00-0000-7000-8000-00000000000${index}`;
+          yield* writeTranscript({
+            filePath: path.join(
+              codexHomePath,
+              "sessions",
+              "2026",
+              "12",
+              "06",
+              `rollout-2026-12-06T08-00-0${index}-${id}.jsonl`,
+            ),
+            contents: [
+              encodeTranscriptRecord({ type: "session_meta", payload: { id, cwd } }),
+              encodeTranscriptRecord({ type: "turn_context", payload: { cwd } }),
+              encodeTranscriptRecord({
+                type: "event_msg",
+                payload: { type: "user_message", message },
+              }),
+            ].join("\n"),
+            mtimeMs: nowMs - index * 60_000,
+          });
+        }
+        const withHome = Effect.provideService(HostProcess.HomeDirectory, homeDir);
+        const realTarget = yield* fileSystem.realPath(realDir);
+
+        const result = yield* runScan({ claudeHomePath, codexHomePath }).pipe(withHome);
+        expect(
+          result.candidates.map(({ path, title, threadCount }) => ({ path, title, threadCount })),
+        ).toEqual([
+          { path: realTarget, title: "real-project", threadCount: 1 },
+          // A folder that is not itself a link keeps the path the chats recorded.
+          { path: plainDir, title: "plain-project", threadCount: 1 },
+        ]);
+
+        const threads = yield* runRecentThreads({
+          claudeHomePath,
+          codexHomePath,
+          workspaceRoot: realTarget,
+        }).pipe(withHome);
+        expect(threads.map((thread) => thread.title)).toEqual(["Made through the link"]);
+      }),
+    );
+
     it.effect("excludes T3-managed worktree sandboxes", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
