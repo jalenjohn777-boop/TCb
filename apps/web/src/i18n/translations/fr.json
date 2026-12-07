@@ -23137,5 +23137,8 @@
   "15cf1e5f6faf65ee": "Aucune voix ne correspond.",
   "466fedece1f482ae": "Modèle",
   "b04d07a7e53f477b": "Le modèle OpenRouter qui transcrit votre dictée.",
-  "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts synthèse vocale parler lecture à voix haute voix lecture Grok OpenRouter ElevenLabs",
+  "ea6cc9eeea1c6d37": "Finds chats that Claude, Codex and other agents saved on the computer. Folders under Downloads and Documents/Codex count as projects; the home folder and temporary folders do not.",
+  "fbecd088fa73cff9": "Import",
+  "3592ffc8736ad8e7": "import claude codex chats sessions history downloads"
 }

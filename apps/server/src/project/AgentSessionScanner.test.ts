@@ -615,6 +615,36 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
       }),
     );
 
+    it.effect("offers folders under Downloads and Documents/Codex as projects", () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+        const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+        const homeDir = yield* makeTempDir("t3code-home-");
+        const downloadsProject = path.join(homeDir, "Downloads", "unpacked-tool");
+        const codexFolderProject = path.join(homeDir, "Documents", "Codex", "2026-11-13", "game");
+        yield* fileSystem.makeDirectory(downloadsProject, { recursive: true });
+        yield* fileSystem.makeDirectory(codexFolderProject, { recursive: true });
+
+        for (const [index, cwd] of [homeDir, downloadsProject, codexFolderProject].entries()) {
+          yield* writeTranscript({
+            filePath: path.join(claudeHomePath, "projects", `-slug-${index}`, "session.jsonl"),
+            contents: claudeSessionLine(cwd),
+            mtimeMs: Date.parse("2026-01-01T00:00:00.000Z") + index,
+          });
+        }
+
+        const result = yield* runScan({ claudeHomePath, codexHomePath }).pipe(
+          Effect.provideService(HostProcess.HomeDirectory, homeDir),
+        );
+
+        expect(result.candidates.map((candidate) => candidate.path).toSorted()).toEqual(
+          [codexFolderProject, downloadsProject].toSorted(),
+        );
+      }),
+    );
+
     it.effect("excludes T3-managed worktree sandboxes", () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;

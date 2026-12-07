@@ -21468,5 +21468,8 @@
   "15cf1e5f6faf65ee": "没有匹配的声音。",
   "466fedece1f482ae": "模型",
   "b04d07a7e53f477b": "用于转写你的听写内容的 OpenRouter 模型。",
-  "e7099a2abf7a2773": "tts 文字转语音 朗读 语音 播放 Grok OpenRouter ElevenLabs"
+  "e7099a2abf7a2773": "tts 文字转语音 朗读 语音 播放 Grok OpenRouter ElevenLabs",
+  "ea6cc9eeea1c6d37": "查找 Claude、Codex 等智能体保存在这台电脑上的会话。下载和 Documents/Codex 下的文件夹会当作项目；主目录本身和临时文件夹不算。",
+  "fbecd088fa73cff9": "导入",
+  "3592ffc8736ad8e7": "导入 claude codex 会话 聊天 历史 下载 import chats sessions history downloads"
 }
