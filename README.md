@@ -1,3 +1,19 @@
+# TCb
+
+> **非官方分支声明 / Unofficial fork notice**
+>
+> TCb 是基于 [T3 Code](https://github.com/pingdotgg/t3code) 源码的非官方社区分支，与 T3 Tools, Inc. 无关，也未获其认可。“T3 Code”名称和标志归其所有者所有，TCb 不使用它们作为自己的品牌。
+>
+> TCb is an unofficial, community-maintained fork of [T3 Code](https://github.com/pingdotgg/t3code). It is not affiliated with or endorsed by T3 Tools, Inc. The T3 Code name and logos belong to their owners and are not used as TCb's branding.
+
+TCb 在 T3 Code 的基础上增加：主智能体调度其他家智能体作为子智能体、子智能体过程嵌在同一会话、导入 Codex 项目和旧会话、自动跟随系统代理等功能（开发中）。
+
+源码沿用 MIT 许可证，原版权声明见 [LICENSE](./LICENSE)。TCb 的问题请提交到 [TCb 的 Issues](https://github.com/jalenjohn777-boop/TCb/issues)，不要提交给 T3 Code 官方。
+
+---
+
+以下是上游 T3 Code 的原始说明，仅供参考。
+
 <p align="center">
   <a href="https://t3.codes">
     <img src="./assets/prod/t3-black-web-icon-192x192.png" width="80" height="80" alt="T3 Code logo" />
