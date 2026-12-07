@@ -1,13 +1,10 @@
 import type { ProviderInstanceId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Ref from "effect/Ref";
 import * as Schedule from "effect/Schedule";
-import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
-import * as ProviderSessionManager from "../orchestration-v2/ProviderSessionManager.ts";
-import * as ProviderInstanceRegistryMutator from "../provider/ProviderInstanceRegistryMutator.ts";
+import { makeIdleRestarter } from "../provider/idleRestart.ts";
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as NetworkProxy from "./NetworkProxy.ts";
 
@@ -26,12 +23,7 @@ export const RESTART_DETAIL =
 export const layer = Layer.effectDiscard(
   Effect.gen(function* () {
     const networkProxy = yield* NetworkProxy.NetworkProxy;
-    const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
-    const instances = yield* ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator;
     const providers = yield* ProviderRegistry.ProviderRegistry;
-    const pendingRef = yield* Ref.make<ReadonlySet<ProviderInstanceId>>(new Set());
-    const lock = yield* Semaphore.make(1);
-    const scope = yield* Effect.scope;
 
     const publishPending = (pending: ReadonlySet<ProviderInstanceId>) =>
       providers.getProviders.pipe(
@@ -43,27 +35,11 @@ export const layer = Layer.effectDiscard(
         Effect.flatMap(networkProxy.setRestartPending),
       );
 
-    const restartIdle = lock.withPermit(
-      Effect.gen(function* () {
-        const pending = yield* Ref.get(pendingRef);
-        if (pending.size === 0) return;
-        const remaining = new Set(pending);
-        for (const instanceId of pending) {
-          // A failed look keeps the instance waiting rather than cutting work off unseen.
-          const kept = yield* sessions
-            .releaseInstanceUnlessBusy({ instanceId, detail: RESTART_DETAIL })
-            .pipe(Effect.orElseSucceed(() => 1));
-          if (kept > 0) continue;
-          yield* instances.rebuild([instanceId]);
-          remaining.delete(instanceId);
-          yield* Effect.logInfo("provider restarted for the new network proxy", { instanceId });
-          // A status check can take many seconds; the next agent's restart does not wait for it.
-          yield* providers.refreshInstance(instanceId).pipe(Effect.asVoid, Effect.forkIn(scope));
-        }
-        yield* Ref.set(pendingRef, remaining);
-        yield* publishPending(remaining);
-      }),
-    );
+    const restarter = yield* makeIdleRestarter({
+      detail: RESTART_DETAIL,
+      logMessage: "provider restarted for the new network proxy",
+      onPendingChanged: publishPending,
+    });
 
     yield* networkProxy.changes.pipe(
       Stream.runForEach((status) =>
@@ -72,20 +48,16 @@ export const layer = Layer.effectDiscard(
         }).pipe(
           Effect.andThen(providers.getProviders),
           Effect.flatMap((list) =>
-            Ref.set(
-              pendingRef,
-              new Set(
-                list.filter((provider) => provider.enabled).map((provider) => provider.instanceId),
-              ),
+            restarter.request(
+              list.filter((provider) => provider.enabled).map((provider) => provider.instanceId),
             ),
           ),
-          Effect.andThen(restartIdle),
         ),
       ),
       Effect.forkScoped,
     );
 
-    yield* restartIdle.pipe(
+    yield* restarter.restartIdle.pipe(
       Effect.repeat(Schedule.spaced(RESTART_RETRY_INTERVAL)),
       Effect.forkScoped,
     );

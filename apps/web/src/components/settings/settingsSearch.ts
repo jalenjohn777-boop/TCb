@@ -30,6 +30,7 @@ export type SettingsPath =
   | "/settings/keybindings"
   | "/settings/snap-shot"
   | "/settings/providers"
+  | "/settings/agent-programs"
   | "/settings/tools"
   | "/settings/threads"
   | "/settings/browser"
@@ -114,6 +115,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/keybindings": msg("Keybindings"),
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
+  "/settings/agent-programs": msg("Agent programs"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
@@ -163,6 +165,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     heading: msg("Agents"),
     paths: [
       "/settings/providers",
+      "/settings/agent-programs",
       "/settings/tools",
       "/settings/threads",
       "/settings/browser",
@@ -343,6 +346,13 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/import",
     targetId: "import-projects",
     searchTerms: [msg("import claude codex chats sessions history downloads")],
+  },
+  {
+    id: "agent-programs",
+    title: msg("Agent programs"),
+    to: "/settings/agent-programs",
+    targetId: "agent-programs",
+    searchTerms: [msg("agent program binary codex claude desktop app cli path version update")],
   },
   {
     id: "network-proxy",
@@ -1670,6 +1680,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/snap-shot": null,
   "/settings/keybindings": null,
   "/settings/providers": null,
+  "/settings/agent-programs": "environment",
   "/settings/threads": null,
   "/settings/browser": null,
   "/settings/devices": null,

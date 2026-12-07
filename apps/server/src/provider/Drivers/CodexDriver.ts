@@ -74,6 +74,7 @@ import { makeManagedCodexProvider } from "./CodexManagedProvider.ts";
 import { makeCodexCliAuth } from "../CodexCliAuth.ts";
 import { codexUsageReader } from "./codexUsage.ts";
 import * as CodexInstallation from "../CodexInstallation.ts";
+import { describeProgram, resolveDesktopProgram } from "../desktopPrograms.ts";
 import * as CodexManagedTokenBroker from "../CodexManagedTokenBroker.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
@@ -204,11 +205,21 @@ export const CodexDriver: ProviderDriver<
     const processEnv = yield* withVendorCliInstallPath(
       yield* mergeProviderInstanceEnvironment(environment, yield* HostProcess.Environment),
     );
+    // TCb: a default binary runs the copy Codex desktop ships, when it is installed.
+    const program = yield* resolveDesktopProgram("codex", config.binaryPath);
+    const programConfig = { ...config, binaryPath: program.binaryPath };
+    const programInfo = yield* describeProgram(
+      {
+        ...program,
+        binaryPath: expandHomePath(program.binaryPath, yield* HostProcess.HomeDirectory),
+      },
+      processEnv,
+    );
     const environmentHome = processEnv.CODEX_HOME;
     const homeConfig =
-      !config.homePath.trim() && environmentHome?.trim()
-        ? { ...config, homePath: environmentHome }
-        : config;
+      !programConfig.homePath.trim() && environmentHome?.trim()
+        ? { ...programConfig, homePath: environmentHome }
+        : programConfig;
     const homeLayout = yield* resolveCodexHomeLayout(homeConfig);
     const continuationIdentity = codexContinuationIdentity(homeLayout);
     const stampInstance = withInstanceIdentity({
@@ -225,6 +236,7 @@ export const CodexDriver: ProviderDriver<
         canAuthenticate: true,
         canInstall: ["", "codex"].includes(config.binaryPath.trim()),
       },
+      ...(programInfo === undefined ? {} : { program: programInfo }),
     });
     yield* materializeCodexShadowHome(homeLayout).pipe(
       Effect.mapError(
@@ -238,9 +250,9 @@ export const CodexDriver: ProviderDriver<
       ),
     );
     const effectiveConfig = {
-      ...config,
+      ...programConfig,
       enabled,
-      binaryPath: expandHomePath(config.binaryPath, yield* HostProcess.HomeDirectory),
+      binaryPath: expandHomePath(programConfig.binaryPath, yield* HostProcess.HomeDirectory),
       homePath: homeLayout.effectiveHomePath ?? "",
       launchArgs: codexHomeLaunchArgs(pathService, homeLayout, config.launchArgs),
     } satisfies CodexSettings;

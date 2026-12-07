@@ -303,6 +303,14 @@ export const ServerProvider = Schema.Struct({
       shadowHomePath: Schema.NullOr(TrimmedNonEmptyString),
     }),
   ),
+  // TCb: the program the instance runs and where it came from: "desktop" is the copy a desktop
+  // app ships, "default" the default name found on PATH, "custom" a path typed in settings.
+  program: Schema.optionalKey(
+    Schema.Struct({
+      source: Schema.Literals(["desktop", "default", "custom"]),
+      path: TrimmedNonEmptyString,
+    }),
+  ),
   enabled: Schema.Boolean,
   installed: Schema.Boolean,
   version: Schema.NullOr(TrimmedNonEmptyString),

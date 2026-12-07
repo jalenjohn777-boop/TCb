@@ -50,6 +50,7 @@ import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
+import { AgentProgramsIndicator } from "./AgentProgramsIndicator";
 import { NetworkProxyIndicator } from "./NetworkProxyIndicator";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -433,6 +434,7 @@ export const ChatHeader = memo(function ChatHeader({
         key={activeThreadEnvironmentId}
         environmentId={activeThreadEnvironmentId}
       />
+      <AgentProgramsIndicator environmentId={activeThreadEnvironmentId} />
     </div>
   );
 });

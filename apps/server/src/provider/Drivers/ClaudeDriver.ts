@@ -28,6 +28,7 @@ import {
   type ClaudeAdapterV2DriverEnv,
 } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { ProviderDriverError } from "../Errors.ts";
+import { describeProgram, resolveDesktopProgram } from "../desktopPrograms.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
 import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
 import * as ClaudeResetCredits from "../claudeResetCredits.ts";
@@ -138,11 +139,18 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       instanceId,
     });
     const homeDirectory = yield* HostProcess.HomeDirectory;
+    // TCb: a default binary runs the copy Claude desktop ships, when it is installed.
+    const program = yield* resolveDesktopProgram("claude", config.binaryPath);
+    const programConfig = { ...config, binaryPath: program.binaryPath };
     const effectiveConfig = {
-      ...config,
+      ...programConfig,
       enabled,
-      binaryPath: expandHomePath(config.binaryPath, homeDirectory),
+      binaryPath: expandHomePath(programConfig.binaryPath, homeDirectory),
     } satisfies ClaudeSettings;
+    const programInfo = yield* describeProgram(
+      { ...program, binaryPath: effectiveConfig.binaryPath },
+      processEnv,
+    );
     const resolveMaintenance = yield* makeClaudeMaintenanceResolution({
       binaryPath: effectiveConfig.binaryPath,
       env: processEnv,
@@ -172,6 +180,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
     const stampIdentity = (provider: Parameters<typeof stampInstanceIdentity>[0]) => ({
       ...stampInstanceIdentity(provider),
       setup: { canAuthenticate: true, canInstall },
+      ...(programInfo === undefined ? {} : { program: programInfo }),
     });
 
     const scopedLimitNames = yield* makeClaudeScopedLimitNames;
@@ -202,7 +211,7 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
         accentColor,
         environment,
         enabled,
-        config,
+        config: programConfig,
       },
       {
         scopedLimitNames,

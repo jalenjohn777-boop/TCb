@@ -23166,5 +23166,21 @@
   "4fd54ce51fa4cbad": "Sign in again, then send your message again.",
   "32111e0efc4c768e": "Sign in again",
   "9052ec822facbcc8": "Sign-in expired",
-  "08b7ae11d8dd80de": "This agent's sign-in no longer works. Sign in again, then send your message again."
+  "08b7ae11d8dd80de": "This agent's sign-in no longer works. Sign in again, then send your message again.",
+  "507dc28e6f167dca": "Bundled with the Codex desktop app",
+  "f98ad736ae86d245": "Bundled with the Claude desktop app",
+  "278aba8203cb25b6": "Installed separately (found on PATH)",
+  "ca61e71e0e885fb3": "The path set in the agent's settings",
+  "60cc64d9c01674f3": "Installed separately",
+  "23ab44cc73b2d2e1": "Chosen by the agent's settings",
+  "49f624ec8c830a8d": "Program missing",
+  "a28d896bfebfa9a6": "Programs",
+  "be05cb53b106a084": "Agent programs",
+  "8fadfa6c2ba4c9fb": ["Check ", ["name"], "'s program again"],
+  "6f9f865b2ee6a855": "No agents are turned on.",
+  "3acb3ded546dd009": ["Version ", { "i": 1, "v": "v" }],
+  "fd4bd8570cd4bf61": "The program could not be found or started.",
+  "7df11fcf18d0a57c": "agent program binary codex claude desktop app cli path version update",
+  "de08bc44df98aece": "Codex and Claude run the program their desktop app ships when it is installed, and a separately installed one otherwise. When a desktop app updates, idle agents switch to the new program at once; agents still working switch when their current task ends. A path typed in an agent's settings is always kept. A missing program can be installed here with the vendor's own install script.",
+  "fa6fa9d174a6b1da": "Installation failed. Try again."
 }
