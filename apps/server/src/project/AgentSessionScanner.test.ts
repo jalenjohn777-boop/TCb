@@ -65,6 +65,7 @@ interface ScannerTestInput {
     readonly sources: ReadonlyArray<AgentSessionImportSource>;
   };
   readonly processRunner?: Layer.Layer<ProcessRunner.ProcessRunner>;
+  readonly importPathMappings?: ContractServerSettings["importPathMappings"];
 }
 
 const layerRuntimeRepository = (imported: ScannerTestInput["importedTranscripts"]) =>
@@ -122,6 +123,9 @@ const layerScannerTest = (input: ScannerTestInput) =>
             },
             ...input.providerInstances,
           },
+          ...(input.importPathMappings === undefined
+            ? {}
+            : { importPathMappings: input.importPathMappings }),
         }),
         ServerConfig.layerTest(
           input.claudeHomePath,
@@ -642,6 +646,64 @@ it.layer(NodeServices.layer)("AgentSessionScanner", (it) => {
         expect(result.candidates.map((candidate) => candidate.path).toSorted()).toEqual(
           [codexFolderProject, downloadsProject].toSorted(),
         );
+      }),
+    );
+
+    it.effect("files chats from a moved project's old folder under its new folder", () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const nowMs = Date.parse("2026-12-07T12:00:00.000Z");
+        yield* TestClock.setTime(nowMs);
+        const claudeHomePath = yield* makeTempDir("t3code-claude-home-");
+        const codexHomePath = yield* makeTempDir("t3code-codex-home-");
+        const homeDir = yield* makeTempDir("t3code-home-");
+        // The old folder is gone, as after deleting the link a project used to be reached through.
+        const oldDir = path.join(homeDir, "Documents", "Codex", "2026-10-11", "old-chat");
+        const newDir = path.join(homeDir, "Documents", "ChatGPT", "project");
+        yield* fileSystem.makeDirectory(newDir, { recursive: true });
+        yield* writeTranscript({
+          filePath: path.join(
+            codexHomePath,
+            "sessions",
+            "2026",
+            "12",
+            "06",
+            "rollout-2026-12-06T08-00-00-019a5f00-0000-7000-8000-0000000000aa.jsonl",
+          ),
+          contents: [
+            encodeTranscriptRecord({
+              type: "session_meta",
+              payload: { id: "019a5f00-0000-7000-8000-0000000000aa", cwd: oldDir },
+            }),
+            encodeTranscriptRecord({ type: "turn_context", payload: { cwd: oldDir } }),
+            encodeTranscriptRecord({
+              type: "event_msg",
+              payload: { type: "user_message", message: "Made before the move" },
+            }),
+          ].join("\n"),
+          mtimeMs: nowMs - 60_000,
+        });
+        const importPathMappings = [{ from: oldDir, to: newDir }];
+        const withHome = Effect.provideService(HostProcess.HomeDirectory, homeDir);
+
+        const unmapped = yield* runScan({ claudeHomePath, codexHomePath }).pipe(withHome);
+        expect(unmapped.candidates).toEqual([]);
+
+        const mapped = yield* runScan({ claudeHomePath, codexHomePath, importPathMappings }).pipe(
+          withHome,
+        );
+        expect(mapped.candidates.map(({ path, threadCount }) => ({ path, threadCount }))).toEqual([
+          { path: newDir, threadCount: 1 },
+        ]);
+
+        const threads = yield* runRecentThreads({
+          claudeHomePath,
+          codexHomePath,
+          importPathMappings,
+          workspaceRoot: newDir,
+        }).pipe(withHome);
+        expect(threads.map((thread) => thread.title)).toEqual(["Made before the move"]);
       }),
     );
 

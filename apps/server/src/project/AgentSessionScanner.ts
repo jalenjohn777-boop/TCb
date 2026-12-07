@@ -14,6 +14,7 @@ import {
   type AgentSessionProjectCandidate,
   type AgentSessionProjectGit,
   type AgentSessionScanResult,
+  type ImportPathMapping,
   type ProviderInstanceConfig,
 } from "@t3tools/contracts";
 import * as Clock from "effect/Clock";
@@ -46,6 +47,7 @@ import { piHome, resolvePiSessionsDir } from "@t3tools/provider-pi/server/usage"
 import * as ServerSettings from "../serverSettings.ts";
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts";
 import { parseGitfileTarget } from "./worktreeContainer.ts";
+import { mapImportPath, samePathMappings } from "./importPathMappings.ts";
 import {
   createTranscriptJsonReader,
   createTranscriptJsonSelector,
@@ -1733,6 +1735,25 @@ export const make = Effect.gen(function* () {
     return isT3OwnedPath(realCwd, realT3Dirs) ? cwd : projectRoots[0]!;
   });
 
+  // TCb: chats recorded in a moved project's old folder count as made in its new one. Applied after
+  // projectCwd, so a root Codex recorded under the old folder moves too.
+  const mapMovedProjectPath = (cwd: string, mappings: ReadonlyArray<ImportPathMapping>) => {
+    if (mappings.length === 0) return cwd;
+    const expanded = expandHomePath(cwd.trim(), homeDir);
+    if (!path.isAbsolute(expanded)) return cwd;
+    return (
+      mapImportPath(expanded, mappings, {
+        resolve: (input) => path.resolve(expandHomePath(input.trim(), homeDir)),
+        separator: path.sep,
+        caseFold: foldWorktreeCase,
+      }) ?? cwd
+    );
+  };
+  const readImportPathMappings = serverSettings.getSettings.pipe(
+    Effect.map((settings) => settings.importPathMappings),
+    Effect.orElseSucceed((): ReadonlyArray<ImportPathMapping> => []),
+  );
+
   const discoverCodexTranscripts = Effect.fn("AgentSessionScanner.discoverCodexTranscripts")(
     function* (homePath: string, providerInstanceId: ProviderInstanceId, operationBudget: number) {
       const sessionsDir = path.join(homePath, "sessions");
@@ -1874,6 +1895,7 @@ export const make = Effect.gen(function* () {
       string,
       ReadonlyArray<{ readonly cwd: string; readonly source: AgentSessionImportSource }>
     >,
+    pathMappings: ReadonlyArray<ImportPathMapping>,
   ) {
     const byOwnerAndCwd = new Map<
       string,
@@ -1900,7 +1922,10 @@ export const make = Effect.gen(function* () {
             sameTranscriptIdentity(imported.source, transcript.identity),
         )?.cwd ?? (yield* readCwd(source, transcript, budget));
       if (rolloutCwd === null || rolloutCwd === false) continue;
-      const cwd = yield* projectCwd(rolloutCwd, transcript.projectRoots);
+      const cwd = mapMovedProjectPath(
+        yield* projectCwd(rolloutCwd, transcript.projectRoots),
+        pathMappings,
+      );
       const key = `${transcript.providerInstanceId}\0${cwd}`;
       const existing = byOwnerAndCwd.get(key);
       if (existing) {
@@ -1932,6 +1957,7 @@ export const make = Effect.gen(function* () {
     const settings = yield* serverSettings.getSettings.pipe(
       Effect.mapError((cause) => new AgentSessionScanError({ operation: "read-settings", cause })),
     );
+    const pathMappings = settings.importPathMappings;
 
     const runtimeRows = yield* runtimes
       .list()
@@ -2095,12 +2121,18 @@ export const make = Effect.gen(function* () {
           selectedTranscripts,
           metadataBudget,
           importedByFile,
+          pathMappings,
         )),
       );
       metadataTruncated ||= metadataBudget.truncated;
     }
 
-    return { candidates: raw, truncated: truncated || metadataTruncated, metadataTruncated };
+    return {
+      candidates: raw,
+      truncated: truncated || metadataTruncated,
+      metadataTruncated,
+      pathMappings,
+    };
   });
 
   let cachedCandidates: Effect.Success<ReturnType<typeof collectCandidates>> | null = null;
@@ -2217,7 +2249,13 @@ export const make = Effect.gen(function* () {
     const cutoffMs = nowMs - RECENT_THREAD_WINDOW_MS;
 
     // Imports recorded since a budget-truncated collection can free budget for transcripts it cut off.
-    if (cachedCandidates === null || cachedCandidates.metadataTruncated) {
+    // Candidates grouped under other path mappings would file chats under the wrong folders.
+    const pathMappings = yield* readImportPathMappings;
+    if (
+      cachedCandidates === null ||
+      cachedCandidates.metadataTruncated ||
+      !samePathMappings(cachedCandidates.pathMappings, pathMappings)
+    ) {
       cachedCandidates = yield* collectCandidates();
     }
     const { candidates } = cachedCandidates;
@@ -2449,7 +2487,10 @@ export const make = Effect.gen(function* () {
             return Option.some<AgentSessionRecentThread>({ _tag: "Skipped" });
           }
           const expandedCwd = expandHomePath(
-            (yield* projectCwd(snapshot.cwd.value, transcript.projectRoots)).trim(),
+            mapMovedProjectPath(
+              yield* projectCwd(snapshot.cwd.value, transcript.projectRoots),
+              pathMappings,
+            ).trim(),
             homeDir,
           );
           if (!path.isAbsolute(expandedCwd) || !(yield* belongsToRoot(path.resolve(expandedCwd)))) {

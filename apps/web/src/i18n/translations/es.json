@@ -23029,5 +23029,15 @@
   "e7099a2abf7a2773": "tts texto a voz hablar leer en voz alta voz reproducción Grok OpenRouter ElevenLabs",
   "ea6cc9eeea1c6d37": "Finds chats that Claude, Codex and other agents saved on the computer. Folders under Downloads and Documents/Codex count as projects; the home folder and temporary folders do not.",
   "fbecd088fa73cff9": "Import",
-  "3592ffc8736ad8e7": "import claude codex chats sessions history downloads"
+  "3592ffc8736ad8e7": "import claude codex chats sessions history downloads",
+  "00f4e36636840d4b": "Old path mappings",
+  "b5902996e75ff4b4": "When a project has moved, chats recorded in its old folder are imported as if they were made in the new one.",
+  "a9f246ac0f3bb0ec": "Remove mapping",
+  "83087a49862d0b21": "No mappings yet.",
+  "860180ad56f26b37": "Add mapping",
+  "013fbbe6fb64d0e4": "Old folder",
+  "b746ff89419e03ef": "New folder",
+  "ecb315e0b9b9655d": "Add mapping",
+  "b4c7e2e1dec23ac5": "The new folder cannot be the old folder or inside it.",
+  "6c9ec81830671fe5": "moved project old folder new folder path mapping rename"
 }

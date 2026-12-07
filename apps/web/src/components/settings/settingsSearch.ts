@@ -343,6 +343,13 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("import claude codex chats sessions history downloads")],
   },
   {
+    id: "import-path-mappings",
+    title: msg("Old path mappings"),
+    to: "/settings/import",
+    targetId: "import-path-mappings",
+    searchTerms: [msg("moved project old folder new folder path mapping rename")],
+  },
+  {
     id: "project-overview",
     title: msg("Project overview"),
     to: "/settings/projects",
