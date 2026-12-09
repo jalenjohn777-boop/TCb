@@ -28,7 +28,11 @@ import {
   type ClaudeAdapterV2DriverEnv,
 } from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { ProviderDriverError } from "../Errors.ts";
-import { describeProgram, resolveDesktopProgram } from "../desktopPrograms.ts";
+import {
+  resolveGuardedProgram,
+  selfCheckClaudeProgram,
+  withProgramSelfCheck,
+} from "../programSelfCheck.ts";
 import { claudeUsageReader } from "./claudeUsage.ts";
 import { makeClaudeScopedLimitNames, recordClaudeUsageResponse } from "../claudeUsageLimits.ts";
 import * as ClaudeResetCredits from "../claudeResetCredits.ts";
@@ -139,18 +143,20 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
       instanceId,
     });
     const homeDirectory = yield* HostProcess.HomeDirectory;
-    // TCb: a default binary runs the copy Claude desktop ships, when it is installed.
-    const program = yield* resolveDesktopProgram("claude", config.binaryPath);
+    // TCb: a default binary runs the copy Claude desktop ships, when it is installed, unless
+    // that copy failed its self-check and another one on this machine passed.
+    const { program, programInfo, pathProgram } = yield* resolveGuardedProgram(
+      "claude",
+      config.binaryPath,
+      processEnv,
+      (binaryPath) => expandHomePath(binaryPath, homeDirectory),
+    );
     const programConfig = { ...config, binaryPath: program.binaryPath };
     const effectiveConfig = {
       ...programConfig,
       enabled,
       binaryPath: expandHomePath(programConfig.binaryPath, homeDirectory),
     } satisfies ClaudeSettings;
-    const programInfo = yield* describeProgram(
-      { ...program, binaryPath: effectiveConfig.binaryPath },
-      processEnv,
-    );
     const resolveMaintenance = yield* makeClaudeMaintenanceResolution({
       binaryPath: effectiveConfig.binaryPath,
       env: processEnv,
@@ -342,6 +348,19 @@ export const ClaudeDriver: ProviderDriver<ClaudeSettings, ClaudeDriverEnv, Path.
               : Effect.void,
           ),
           Effect.map(stampIdentity),
+          // TCb: a program file not seen before is checked once: start, models, a silent session.
+          Effect.flatMap((provider) =>
+            withProgramSelfCheck(provider, {
+              driver: "claude",
+              pathProgram,
+              selfCheck: (binaryPath) =>
+                selfCheckClaudeProgram({ ...effectiveConfig, binaryPath }, processEnv).pipe(
+                  Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+                  Effect.provideService(FileSystem.FileSystem, fileSystem),
+                  Effect.provideService(Path.Path, path),
+                ),
+            }),
+          ),
         ),
       ),
       // Disabled, failed version checks and interruption never reach the probe.

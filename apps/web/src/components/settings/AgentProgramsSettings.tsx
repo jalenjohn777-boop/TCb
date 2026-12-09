@@ -21,6 +21,7 @@ import {
   agentProgramInstalling,
   agentProgramMissing,
   agentProgramProviders,
+  agentProgramSelfCheckReason,
   agentProgramSource,
   agentProgramVersion,
 } from "../../lib/agentPrograms";
@@ -55,7 +56,7 @@ export function AgentProgramsSettings() {
             key={environmentId}
             id={environmentIds.length === 1 ? "agent-programs" : `agent-programs-${environmentId}`}
             title={environmentIds.length === 1 ? gt`Agent programs` : label}
-            description={gt`Codex and Claude run the program their desktop app ships when it is installed, and a separately installed one otherwise. When a desktop app updates, idle agents switch to the new program at once; agents still working switch when their current task ends. A path typed in an agent's settings is always kept. A missing program can be installed here with the vendor's own install script.`}
+            description={gt`Codex and Claude run the program their desktop app ships when it is installed, and a separately installed one otherwise. When a desktop app updates, idle agents switch to the new program at once; agents still working switch when their current task ends. A program not seen before is self-checked first: it must start, list models and open a session, without sending anything. If it fails and another copy on this computer passes, the agent runs that one instead. A path typed in an agent's settings is always kept. A missing program can be installed here with the vendor's own install script.`}
           >
             {providers.length === 0 ? (
               <SettingsRow title={<T>No agents are turned on.</T>} />
@@ -255,6 +256,58 @@ export function AgentProgramDescription({ provider }: { readonly provider: Serve
       {provider.program !== undefined ? (
         <span className="font-mono text-2xs break-all opacity-80">{provider.program.path}</span>
       ) : null}
+      {provider.program !== undefined && !agentProgramMissing(provider) ? (
+        <AgentProgramSelfCheck program={provider.program} />
+      ) : null}
     </span>
+  );
+}
+
+/** TCb: the self-check of a new program file, and a fallback when the preferred one failed. */
+function AgentProgramSelfCheck({
+  program,
+}: {
+  readonly program: NonNullable<ServerProvider["program"]>;
+}) {
+  const m = useMessages();
+  const { selfCheck, fallbackFrom } = program;
+  return (
+    <>
+      {fallbackFrom !== undefined ? (
+        <span className="text-warning-foreground">
+          <T>
+            Fell back: the preferred program
+            <Var>{fallbackFrom.version ? ` ${fallbackFrom.version}` : ""}</Var> failed its
+            self-check (<Var>{m(agentProgramSelfCheckReason(fallbackFrom.reason))}</Var>), so this
+            one runs in its place. The preferred one is tried again when it updates, or within 6
+            hours.
+          </T>
+          <span className="block font-mono text-2xs break-all opacity-80">{fallbackFrom.path}</span>
+        </span>
+      ) : null}
+      {selfCheck?.status === "passed" ? (
+        <span>
+          <T>Self-check passed: it starts, lists models and opens a session.</T>
+        </span>
+      ) : selfCheck?.status === "unverified" && selfCheck.reason !== undefined ? (
+        <span>
+          <T>
+            Not self-checked yet: <Var>{m(agentProgramSelfCheckReason(selfCheck.reason))}</Var>.
+          </T>
+        </span>
+      ) : selfCheck?.status === "failed" && selfCheck.reason !== undefined ? (
+        <span className="text-warning-foreground">
+          <T>
+            Self-check failed: <Var>{m(agentProgramSelfCheckReason(selfCheck.reason))}</Var>. When
+            another copy on this computer passes, the agent switches to it.
+          </T>
+          {selfCheck.detail ? (
+            <span className="block font-mono text-2xs break-all opacity-80">
+              {selfCheck.detail}
+            </span>
+          ) : null}
+        </span>
+      ) : null}
+    </>
   );
 }

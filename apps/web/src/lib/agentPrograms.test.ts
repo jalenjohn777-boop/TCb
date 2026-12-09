@@ -3,9 +3,12 @@ import { msg } from "gt-react";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  agentProgramAttention,
   agentProgramInstallAction,
   agentProgramMissing,
   agentProgramProviders,
+  agentProgramSelfCheckReason,
+  agentProgramsAttention,
   agentProgramSource,
   agentProgramVersion,
 } from "./agentPrograms";
@@ -82,6 +85,40 @@ describe("agent programs", () => {
     // A program that is there needs no install.
     const present = provider({ setup: { canAuthenticate: true, canInstall: true } });
     expect(agentProgramInstallAction(present, state({}))).toBeNull();
+  });
+
+  it("flags a missing program, a failed self-check and a fallback, most serious first", () => {
+    const path = "C:\\codex.exe";
+    const ok = provider({ program: { source: "desktop", path, selfCheck: { status: "passed" } } });
+    const unverified = provider({
+      program: {
+        source: "desktop",
+        path,
+        selfCheck: { status: "unverified", reason: "signedOut" },
+      },
+    });
+    const failed = provider({
+      program: { source: "desktop", path, selfCheck: { status: "failed", reason: "noSession" } },
+    });
+    const fellBack = provider({
+      program: {
+        source: "default",
+        path,
+        selfCheck: { status: "passed" },
+        fallbackFrom: { path: "C:\\new\\codex.exe", reason: "notStarted" },
+      },
+    });
+    const missing = provider({ installed: false });
+
+    expect(agentProgramAttention(ok)).toBeNull();
+    expect(agentProgramAttention(unverified)).toBeNull();
+    expect(agentProgramAttention(failed)).toBe("selfCheckFailed");
+    expect(agentProgramAttention(fellBack)).toBe("fallback");
+    expect(agentProgramAttention(missing)).toBe("missing");
+    expect(agentProgramsAttention([ok, fellBack, failed])).toBe("selfCheckFailed");
+    expect(agentProgramsAttention([fellBack, missing])).toBe("missing");
+    expect(agentProgramsAttention([ok, unverified])).toBeNull();
+    expect(agentProgramSelfCheckReason("timedOut")).toBe(msg("it did not answer in time"));
   });
 
   it("reads the version and a missing program", () => {

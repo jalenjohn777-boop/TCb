@@ -74,7 +74,11 @@ import { makeManagedCodexProvider } from "./CodexManagedProvider.ts";
 import { makeCodexCliAuth } from "../CodexCliAuth.ts";
 import { codexUsageReader } from "./codexUsage.ts";
 import * as CodexInstallation from "../CodexInstallation.ts";
-import { describeProgram, resolveDesktopProgram } from "../desktopPrograms.ts";
+import {
+  resolveGuardedProgram,
+  selfCheckCodexProgram,
+  withProgramSelfCheck,
+} from "../programSelfCheck.ts";
 import * as CodexManagedTokenBroker from "../CodexManagedTokenBroker.ts";
 import * as ServerSecretStore from "../../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../../environment/ServerEnvironment.ts";
@@ -205,16 +209,16 @@ export const CodexDriver: ProviderDriver<
     const processEnv = yield* withVendorCliInstallPath(
       yield* mergeProviderInstanceEnvironment(environment, yield* HostProcess.Environment),
     );
-    // TCb: a default binary runs the copy Codex desktop ships, when it is installed.
-    const program = yield* resolveDesktopProgram("codex", config.binaryPath);
-    const programConfig = { ...config, binaryPath: program.binaryPath };
-    const programInfo = yield* describeProgram(
-      {
-        ...program,
-        binaryPath: expandHomePath(program.binaryPath, yield* HostProcess.HomeDirectory),
-      },
+    // TCb: a default binary runs the copy Codex desktop ships, when it is installed, unless
+    // that copy failed its self-check and another one on this machine passed.
+    const homeDirectory = yield* HostProcess.HomeDirectory;
+    const { program, programInfo, pathProgram } = yield* resolveGuardedProgram(
+      "codex",
+      config.binaryPath,
       processEnv,
+      (binaryPath) => expandHomePath(binaryPath, homeDirectory),
     );
+    const programConfig = { ...config, binaryPath: program.binaryPath };
     const environmentHome = processEnv.CODEX_HOME;
     const homeConfig =
       !programConfig.homePath.trim() && environmentHome?.trim()
@@ -313,6 +317,19 @@ export const CodexDriver: ProviderDriver<
           (draft, catalog) => stampIdentity(applyCodexModelCatalog(draft, catalog)),
           { concurrent: true },
         ),
+      ),
+      // TCb: a program file not seen before is checked once: start, models, a silent session.
+      Effect.flatMap((provider) =>
+        withProgramSelfCheck(provider, {
+          driver: "codex",
+          pathProgram,
+          selfCheck: (binaryPath) =>
+            selfCheckCodexProgram({ ...effectiveConfig, binaryPath }, processEnv).pipe(
+              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+              Effect.provideService(FileSystem.FileSystem, fileSystem),
+              Effect.provideService(Path.Path, pathService),
+            ),
+        }),
       ),
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provideService(FileSystem.FileSystem, fileSystem),

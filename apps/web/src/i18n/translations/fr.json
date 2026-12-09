@@ -23217,6 +23217,44 @@
   "3acb3ded546dd009": ["Version ", { "i": 1, "v": "v" }],
   "fd4bd8570cd4bf61": "The program could not be found or started.",
   "7df11fcf18d0a57c": "agent program binary codex claude desktop app cli path version update",
-  "de08bc44df98aece": "Codex and Claude run the program their desktop app ships when it is installed, and a separately installed one otherwise. When a desktop app updates, idle agents switch to the new program at once; agents still working switch when their current task ends. A path typed in an agent's settings is always kept. A missing program can be installed here with the vendor's own install script.",
-  "fa6fa9d174a6b1da": "Installation failed. Try again."
+  "fa6fa9d174a6b1da": "Installation failed. Try again.",
+  "5b893d7f9961d6d9": "it would not start",
+  "7fdd6568aa062832": "it listed no models",
+  "75ebe2291187e535": "it could not open a session",
+  "42149c4f8dfddfb7": "it did not answer in time",
+  "663d25caecd257d4": "the agent is signed out",
+  "24ca7830358630d4": "it failed",
+  "d1a36f21198be42b": "Program self-check failed",
+  "d6cdd9ca1de231a7": "Program fell back",
+  "49711ec8f3ee9c8e": [
+    "Fell back: the preferred program",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " failed its self-check (",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    "), so this one runs in its place. The preferred one is tried again when it updates, or within 6 hours."
+  ],
+  "fcbb8b61eb47abeb": "Self-check passed: it starts, lists models and opens a session.",
+  "9438e59ff444dc2b": [
+    "Not self-checked yet: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "0e966d252deabd55": [
+    "Self-check failed: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". When another copy on this computer passes, the agent switches to it."
+  ],
+  "3487bafa660d95a0": "Codex and Claude run the program their desktop app ships when it is installed, and a separately installed one otherwise. When a desktop app updates, idle agents switch to the new program at once; agents still working switch when their current task ends. A program not seen before is self-checked first: it must start, list models and open a session, without sending anything. If it fails and another copy on this computer passes, the agent runs that one instead. A path typed in an agent's settings is always kept. A missing program can be installed here with the vendor's own install script."
 }

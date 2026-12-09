@@ -1,4 +1,8 @@
-import type { ProviderInstallState, ServerProvider } from "@t3tools/contracts";
+import type {
+  ProgramSelfCheckReason,
+  ProviderInstallState,
+  ServerProvider,
+} from "@t3tools/contracts";
 import { msg } from "gt-react";
 
 /** TCb: the agents whose command-line program TCb runs, in the order they are listed. */
@@ -65,5 +69,47 @@ export function agentProgramSource(provider: ServerProvider) {
       return provider.driver === "antigravity"
         ? msg("Installed separately")
         : msg("Chosen by the agent's settings");
+  }
+}
+
+/** TCb: what about an agent's program needs a look, most serious first; null when nothing. */
+export type AgentProgramAttention = "missing" | "selfCheckFailed" | "fallback";
+
+export function agentProgramAttention(provider: ServerProvider): AgentProgramAttention | null {
+  if (agentProgramMissing(provider)) return "missing";
+  if (provider.program?.selfCheck?.status === "failed") return "selfCheckFailed";
+  if (provider.program?.fallbackFrom !== undefined) return "fallback";
+  return null;
+}
+
+const ATTENTION_ORDER: ReadonlyArray<AgentProgramAttention> = [
+  "missing",
+  "selfCheckFailed",
+  "fallback",
+];
+
+/** The most serious attention among these agents. */
+export function agentProgramsAttention(
+  providers: ReadonlyArray<ServerProvider>,
+): AgentProgramAttention | null {
+  const found = new Set(providers.map(agentProgramAttention));
+  return ATTENTION_ORDER.find((attention) => found.has(attention)) ?? null;
+}
+
+/** Why a self-check did not pass, in words. */
+export function agentProgramSelfCheckReason(reason: ProgramSelfCheckReason) {
+  switch (reason) {
+    case "notStarted":
+      return msg("it would not start");
+    case "noModels":
+      return msg("it listed no models");
+    case "noSession":
+      return msg("it could not open a session");
+    case "timedOut":
+      return msg("it did not answer in time");
+    case "signedOut":
+      return msg("the agent is signed out");
+    default:
+      return msg("it failed");
   }
 }

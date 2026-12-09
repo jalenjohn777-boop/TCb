@@ -215,3 +215,15 @@ export const desktopProgramChanged = (
       return false;
   }
 };
+
+/** The program the default name finds on PATH, if any: where a failed desktop copy can fall back. */
+export const findPathProgram = Effect.fn("findPathProgram")(function* (
+  driver: DesktopProgramDriver,
+  environment: NodeJS.ProcessEnv,
+): Effect.fn.Return<string | undefined> {
+  const found = yield* describeProgram(
+    { binaryPath: DEFAULT_BINARY[driver], source: "default" },
+    environment,
+  );
+  return found === undefined || found.path === DEFAULT_BINARY[driver] ? undefined : found.path;
+});

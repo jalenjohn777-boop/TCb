@@ -4,15 +4,15 @@ import { T } from "gt-react";
 import { TerminalSquareIcon } from "lucide-react";
 
 import { cn } from "~/lib/utils";
-import { agentProgramMissing, agentProgramProviders } from "../../lib/agentPrograms";
+import { agentProgramProviders, agentProgramsAttention } from "../../lib/agentPrograms";
 import { formatProviderDriverKindLabel } from "../../providerModels";
 import { useEnvironmentProviders } from "../../state/environments";
 import { AgentProgramDescription } from "../settings/AgentProgramsSettings";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 /**
- * TCb: whether the thread's computer found each agent's program, and which one it runs;
- * opens the agent programs settings.
+ * TCb: whether the thread's computer found each agent's program, which one it runs and whether
+ * it passed its self-check; opens the agent programs settings.
  */
 export function AgentProgramsIndicator({
   environmentId,
@@ -22,7 +22,7 @@ export function AgentProgramsIndicator({
   const providersByEnvironment = useEnvironmentProviders();
   const providers = agentProgramProviders(providersByEnvironment.get(environmentId) ?? []);
   if (providers.length === 0) return null;
-  const missing = providers.some(agentProgramMissing);
+  const attention = agentProgramsAttention(providers);
   return (
     <SharedTooltipTrigger
       side="bottom"
@@ -43,13 +43,21 @@ export function AgentProgramsIndicator({
           to="/settings/agent-programs"
           className={cn(
             "inline-flex shrink-0 items-center gap-1 rounded-sm px-1 text-xs [-webkit-app-region:no-drag] transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            missing ? "text-warning-foreground" : "text-muted-foreground",
+            attention !== null ? "text-warning-foreground" : "text-muted-foreground",
           )}
         />
       }
     >
       <TerminalSquareIcon aria-hidden className="size-3.5" />
-      {missing ? <T>Program missing</T> : <T>Programs</T>}
+      {attention === "missing" ? (
+        <T>Program missing</T>
+      ) : attention === "selfCheckFailed" ? (
+        <T>Program self-check failed</T>
+      ) : attention === "fallback" ? (
+        <T>Program fell back</T>
+      ) : (
+        <T>Programs</T>
+      )}
     </SharedTooltipTrigger>
   );
 }

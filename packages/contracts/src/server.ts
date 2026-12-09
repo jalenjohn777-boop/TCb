@@ -64,6 +64,21 @@ const ServerConfigIssues = ForwardCompatibleArray(ServerConfigIssue);
 export const ServerProviderState = Schema.Literals(["ready", "warning", "error", "disabled"]);
 export type ServerProviderState = typeof ServerProviderState.Type;
 
+/**
+ * TCb: why an agent program's self-check did not pass: it would not start, listed no models,
+ * could not open a session, ran out of time, failed some other way, or (unverified) the agent
+ * is signed out so models and sessions could not be tried.
+ */
+export const ProgramSelfCheckReason = Schema.Literals([
+  "notStarted",
+  "noModels",
+  "noSession",
+  "timedOut",
+  "failed",
+  "signedOut",
+]);
+export type ProgramSelfCheckReason = typeof ProgramSelfCheckReason.Type;
+
 export const ServerProviderAuthStatus = Schema.Literals([
   "authenticated",
   "unauthenticated",
@@ -309,6 +324,23 @@ export const ServerProvider = Schema.Struct({
     Schema.Struct({
       source: Schema.Literals(["desktop", "default", "custom"]),
       path: TrimmedNonEmptyString,
+      // The self-check run the first time a program file is seen: it starts, lists models and
+      // opens a session that sends nothing. "unverified": it could not tell, e.g. signed out.
+      selfCheck: Schema.optionalKey(
+        Schema.Struct({
+          status: Schema.Literals(["passed", "failed", "unverified"]),
+          reason: Schema.optionalKey(ProgramSelfCheckReason),
+          detail: Schema.optionalKey(Schema.String),
+        }),
+      ),
+      // Set when the preferred program failed its self-check and this one runs in its place.
+      fallbackFrom: Schema.optionalKey(
+        Schema.Struct({
+          path: TrimmedNonEmptyString,
+          version: Schema.optionalKey(Schema.String),
+          reason: ProgramSelfCheckReason,
+        }),
+      ),
     }),
   ),
   enabled: Schema.Boolean,

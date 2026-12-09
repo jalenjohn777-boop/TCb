@@ -90,7 +90,7 @@ const setup = Effect.gen(function* () {
               }),
           }),
           Layer.mock(ProviderRegistry.ProviderRegistry)({
-            getProviders: Effect.sync(() => providers),
+            getProviders: Effect.succeed(providers),
             refreshInstance: () => Effect.succeed(providers),
           }),
         ),
