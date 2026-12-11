@@ -3490,7 +3490,10 @@ describe("live subagents after their parent turn settles", () => {
     prompt: `Inspect ${id}`,
     result: null,
   });
-  const rowsFor = (children: ReadonlyArray<OrchestrationV2TurnItem>) =>
+  const rowsFor = (
+    children: ReadonlyArray<OrchestrationV2TurnItem>,
+    after: ReadonlyArray<OrchestrationV2TurnItem> = [],
+  ) =>
     deriveMessagesTimelineRows({
       timelineEntries: deriveTimelineEntriesFromVisibleTurnItems({
         visibleTurnItems: (
@@ -3530,6 +3533,7 @@ describe("live subagents after their parent turn settles", () => {
               text: "Both children are running.",
               streaming: false,
             },
+            ...after,
           ] satisfies OrchestrationV2TurnItem[]
         ).map(projected),
         optimisticMessages: [],
@@ -3564,6 +3568,25 @@ describe("live subagents after their parent turn settles", () => {
     expect(rows.find((row) => row.id === "done")).toMatchObject({
       subagents: [{ item: { id: "done" } }, { item: { id: "live" } }],
     });
+  });
+
+  const notice = (taskId: string): OrchestrationV2TurnItem => ({
+    ...base(`notice-${taskId}`, 9),
+    status: "completed",
+    type: "notification",
+    source: { kind: "delegated_task", taskIds: [NodeId.make(taskId)] },
+    outcome: "completed",
+    summary: "Task completed",
+  });
+
+  it("keeps a finished task's one card in view after its turn folds", () => {
+    const rows = rowsFor([child("done", 3, "completed")], [notice("done")]);
+    expect(rows.map((row) => row.id)).toEqual(["user", `turn-fold:${runId}`, "done", "assistant"]);
+  });
+
+  it("keeps the completion notice of a task whose card is not shown", () => {
+    const ids = rowsFor([child("done", 3, "completed")], [notice("elsewhere")]).map((r) => r.id);
+    expect(ids).toContain("notice-elsewhere");
   });
 });
 

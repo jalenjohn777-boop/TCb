@@ -106,6 +106,8 @@ export interface TimelineRowSharedState {
   onWorktreeSetupWorkLocally: (() => void) | null;
   onOpenWorktreeSetupTerminal: ((terminalId: string) => void) | null;
   workGroupViewState: WorkGroupViewState;
+  /** TCb: draws one row of another thread inside a row of this one, as a subagent's card does. */
+  renderNestedRow: ((row: TimelineRow) => ReactNode) | undefined;
 }
 
 export interface TimelineRowActivityState {

@@ -3,7 +3,7 @@ import { runStopReasonLabel } from "@t3tools/client-runtime/contract-labels";
 import { ThreadHoverCardPopup } from "../ThreadHoverCard";
 import { AgentElapsed } from "./AgentElapsed";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
-import { use, type ReactNode } from "react";
+import { use, useState, type ReactNode } from "react";
 import { useThreadShell, useProject } from "../../state/entities";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
@@ -24,9 +24,12 @@ import {
 } from "@t3tools/client-runtime/handoff";
 import {
   formatSubagentDisplayTitle,
+  resolveSubagentMetadata,
   subagentCardDetail,
 } from "@t3tools/client-runtime/state/subagent-display";
+import { readSelectedEffortValue } from "@t3tools/client-runtime/state/thread-execution";
 import {
+  isOrchestrationV2WorkActive,
   ProviderDriverKind,
   type ModelSelection,
   type OrchestrationV2ModelSwitch,
@@ -44,6 +47,7 @@ import {
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import {
   BotIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   CircleStopIcon,
   ArrowRightLeftIcon,
@@ -51,6 +55,7 @@ import {
   EraserIcon,
   GitForkIcon,
   MessageSquareIcon,
+  PanelRightOpenIcon,
 } from "lucide-react";
 
 import { Tooltip, TooltipTrigger } from "../ui/tooltip";
@@ -70,7 +75,10 @@ import { cn } from "~/lib/utils";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 import { subagentResumedSince } from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
+import { Badge } from "../ui/badge";
 import { T3Wordmark } from "../T3Wordmark";
+import { SubagentWork } from "./SubagentWork";
+import { TimelineRowCtx } from "./timelineRowContext";
 
 export type { HandoffTimelineRun } from "@t3tools/client-runtime/handoff";
 
@@ -476,6 +484,7 @@ function SubagentTimelineLink(props: {
   // A task in a linked environment opens there, or read-only through this one.
   const remoteOpener = useLinkedThreadOpener(props.parentRef, remote, props.title);
   const trigger = useSideThreadTrigger();
+  const rowCtx = use(TimelineRowCtx);
   const canOpen = use(SideThreadsOpenContext);
   const open = !canOpen
     ? null
@@ -553,6 +562,26 @@ function SubagentTimelineLink(props: {
   );
   const className =
     "group/subagent flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left";
+  // TCb: a subagent with a thread here shows its work in place. Others only open elsewhere.
+  if (open !== null && threadId !== null && rowCtx?.renderNestedRow !== undefined) {
+    return (
+      <SubagentCard
+        childRef={scopeThreadRef(props.parentRef.environmentId, threadId)}
+        subagentId={props.subagentId}
+        providerInstanceId={props.providerInstanceId}
+        driver={props.driver}
+        title={props.title}
+        status={status ?? liveStatus}
+        live={isOrchestrationV2WorkActive(liveStatus)}
+        statusLabel={statusLabel}
+        detail={detail}
+        trailing={props.event ? props.event.timestamp : <SubagentElapsed agent={timing} />}
+        model={agent?.model ?? null}
+        modelSelection={agent?.modelSelection}
+        openTrigger={trigger(open, { panel })}
+      />
+    );
+  }
   return (
     <Tooltip>
       <TooltipTrigger
@@ -592,6 +621,156 @@ function SubagentTimelineLink(props: {
         />
       </ThreadHoverCardPopup>
     </Tooltip>
+  );
+}
+
+const STATUS_BADGE_VARIANTS = {
+  pending: "info",
+  running: "info",
+  waiting: "info",
+  idle: "secondary",
+  completed: "success",
+  failed: "error",
+  cancelled: "secondary",
+  interrupted: "secondary",
+} as const satisfies Record<OrchestrationV2TurnItem["status"], string>;
+
+/** TCb: who runs the task, e.g. `Claude · Opus 5.5 · high`. */
+function useSubagentRunnerLabel(input: {
+  readonly childRef: ScopedThreadRef;
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly model: string | null;
+  readonly modelSelection: OrchestrationV2Subagent["modelSelection"];
+}): { readonly name: string | null; readonly model: string | null } {
+  const { environmentId } = input.childRef;
+  const m = useMessages();
+  const childSelection = useThreadShell(input.childRef)?.source.modelSelection;
+  const selection = input.modelSelection ?? childSelection;
+  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const providers =
+    useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
+  const provider = providers.find(({ instanceId }) => instanceId === input.providerInstanceId);
+  const derived = deriveProviderInstanceEntries(providers);
+  const entries = settings ? brandProviderInstanceEntries(derived, settings) : derived;
+  const name =
+    entries.find(({ instanceId }) => instanceId === input.providerInstanceId)?.displayName ?? null;
+  if (!input.model && !selection) return { name, model: null };
+  const own = selection?.instanceId === input.providerInstanceId ? selection : undefined;
+  const { modelLabel, modelSlug } = resolveSubagentMetadata(
+    { model: input.model, modelSelection: own, provider },
+    m,
+  );
+  const descriptors = provider?.models.find(({ slug }) => slug === modelSlug)?.capabilities
+    ?.optionDescriptors;
+  const effort = readSelectedEffortValue(own, descriptors);
+  return { name, model: [modelLabel, effort].filter(Boolean).join(" · ") };
+}
+
+/** TCb: a subagent's card. Open, it shows the subagent's work as it happens. */
+function SubagentCard(props: {
+  readonly childRef: ScopedThreadRef;
+  readonly subagentId: NodeId;
+  readonly providerInstanceId: ProviderInstanceId;
+  readonly driver: ProviderDriverKind;
+  readonly title: string;
+  readonly status: OrchestrationV2TurnItem["status"];
+  /** A working subagent's card starts open, and closes when it is done. */
+  readonly live: boolean;
+  readonly statusLabel: string;
+  readonly detail: string | null;
+  readonly trailing: ReactNode;
+  readonly model: string | null;
+  readonly modelSelection: OrchestrationV2Subagent["modelSelection"];
+  readonly openTrigger: ReturnType<ReturnType<typeof useSideThreadTrigger>>;
+}) {
+  const gt = useGT();
+  const ctx = use(TimelineRowCtx);
+  const runner = useSubagentRunnerLabel(props);
+  // Virtualized rows unmount, so the list remembers what the reader chose.
+  const { expandedEntries } = ctx.workGroupViewState;
+  const openKey = `subagent-open:${props.subagentId}`;
+  const closedKey = `subagent-closed:${props.subagentId}`;
+  const [chosen, setChosen] = useState<boolean | null>(() =>
+    expandedEntries.has(openKey) ? true : expandedEntries.has(closedKey) ? false : null,
+  );
+  const expanded = chosen ?? props.live;
+  const toggle = (rowId: string | undefined) => {
+    if (rowId !== undefined) ctx.onToggleWorkEntry(rowId);
+    expandedEntries.delete(expanded ? openKey : closedKey);
+    expandedEntries.add(expanded ? closedKey : openKey);
+    setChosen(!expanded);
+  };
+  const summary = [runner.model, expanded ? null : props.detail].filter(Boolean).join(" · ");
+  return (
+    <div
+      data-v2-item-type="subagent"
+      className="my-1 overflow-hidden rounded-lg border border-border/70 bg-card/40"
+    >
+      <div className="flex min-w-0 items-center pe-1.5">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2.5 py-2 text-left transition-colors hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+          onClick={(event) =>
+            toggle(
+              event.currentTarget.closest<HTMLElement>("[data-timeline-row-id]")?.dataset
+                .timelineRowId,
+            )
+          }
+        >
+          <EnvironmentSubagentAvatar
+            environmentId={props.childRef.environmentId}
+            providerInstanceId={props.providerInstanceId}
+            driver={props.driver}
+            status={props.status}
+          />
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-baseline gap-2 text-xs">
+              {runner.name === null ? null : (
+                <span className="shrink-0 font-semibold text-foreground">{runner.name}</span>
+              )}
+              <span className="min-w-0 truncate text-foreground">{props.title}</span>
+            </span>
+            {summary ? (
+              <span
+                className={cn(
+                  "block truncate text-2xs leading-relaxed",
+                  props.status === "failed" ? "text-destructive" : "text-muted-foreground",
+                )}
+              >
+                {summary}
+              </span>
+            ) : null}
+          </span>
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+            {props.trailing}
+          </span>
+          <Badge size="sm" variant={STATUS_BADGE_VARIANTS[props.status]}>
+            {props.statusLabel}
+          </Badge>
+          <ChevronDownIcon
+            aria-hidden
+            className={cn(
+              "size-3.5 shrink-0 text-muted-foreground transition-transform",
+              expanded && "rotate-180",
+            )}
+          />
+        </button>
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          aria-label={gt`Open ${{ title: props.title }}`}
+          {...props.openTrigger}
+        >
+          <PanelRightOpenIcon />
+        </Button>
+      </div>
+      {expanded ? (
+        <div className="border-t border-border/60">
+          <SubagentWork threadRef={props.childRef} />
+        </div>
+      ) : null}
+    </div>
   );
 }
 

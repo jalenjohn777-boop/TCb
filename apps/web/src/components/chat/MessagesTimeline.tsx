@@ -1358,6 +1358,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     onWorktreeSetupWorkLocally: onWorktreeSetupWorkLocally ?? null,
     onOpenWorktreeSetupTerminal: onOpenWorktreeSetupTerminal ?? null,
     workGroupViewState,
+    renderNestedRow,
   };
   const compactionAwaitingRow =
     isCompacting &&
@@ -1931,7 +1932,16 @@ function getItemType(item: MessagesTimelineRow) {
     : `message:${item.message.id}`;
 }
 
-const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: TimelineRow }) {
+const renderNestedRow = (row: TimelineRow) => <TimelineRowContent row={row} nested />;
+
+const TimelineRowContent = memo(function TimelineRowContent({
+  row,
+  nested = false,
+}: {
+  row: TimelineRow;
+  /** Find, selection and position restore look rows up by id, and know only this list's own. */
+  nested?: boolean;
+}) {
   const isExpandedToolGroup = row.kind === "work" && row.isExpandedToolGroup;
   const isSubagentGroup = row.kind === "event" && row.projectedItem.item.type === "subagent";
   const isWorkLogRow =
@@ -1969,7 +1979,7 @@ const TimelineRowContent = memo(function TimelineRowContent({ row }: { row: Time
           ? "group/assistant"
           : null,
       )}
-      data-timeline-row-id={row.id}
+      data-timeline-row-id={nested ? undefined : row.id}
       data-timeline-row-kind={row.kind}
       data-message-id={
         row.kind === "message" || row.kind === "assistant-meta" ? row.message.id : undefined

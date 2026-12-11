@@ -19,6 +19,9 @@ import { SecretRequestCard } from "./SecretRequestCard";
 import { TimelineRowCtx, type TimelineRow } from "./timelineRowContext";
 import { subagentGroupTiming } from "./TimelineV2EventRow.logic";
 
+/** TCb: this many subagents started together keep a card each; more fold into one group. */
+const SEPARATE_SUBAGENT_LIMIT = 3;
+
 export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "event" }> }) {
   const ctx = use(TimelineRowCtx);
   const { item, visibility } = row.projectedItem;
@@ -29,8 +32,23 @@ export function V2EventTimelineRow({ row }: { row: Extract<TimelineRow, { kind: 
     ctx.retryableWorkspacePreparationRunIds.has(item.runId)
       ? item.runId
       : null;
-  if (item.type === "subagent" && (row.subagents?.length ?? 1) > 1) {
-    return <V2SubagentGroup key={row.id} row={row} />;
+  if (item.type === "subagent" && row.subagents !== undefined && row.subagents.length > 1) {
+    if (row.subagents.length > SEPARATE_SUBAGENT_LIMIT) {
+      return <V2SubagentGroup key={row.id} row={row} />;
+    }
+    return (
+      <WorkLogBlock continues={row.continuesWorkLog}>
+        {row.subagents.map((subagent) => (
+          <V2LifecycleRow
+            key={subagent.item.id}
+            environmentId={ctx.activeThreadEnvironmentId}
+            item={subagent.item}
+            runs={ctx.runs}
+            onOpenThread={ctx.onOpenThread}
+          />
+        ))}
+      </WorkLogBlock>
+    );
   }
   if (item.type === "secret_request") {
     return (

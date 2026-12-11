@@ -1366,6 +1366,7 @@ function deriveTurnFolds(input: {
         entry.id === visibleCompactionId ||
         timelineEntryIsPersistentResourceCard(entry) ||
         input.liveSubagentEntryIds.has(entry.id) ||
+        isSubagentCardEntry(entry) ||
         input.retainedAssistantReplyEntryIds.has(entry.id)
       ) {
         continue;
@@ -1557,6 +1558,41 @@ function attachTrailingToolGroupsToAssistant(
     }
   }
   return result;
+}
+
+// TCb: a subagent's card holds its work and result, so it stays in view when its turn folds.
+function isSubagentCardEntry(entry: TimelineEntry): boolean {
+  return (
+    entry.kind === "event" &&
+    entry.projectedItem.item.type === "subagent" &&
+    entry.projectedItem.item.childThreadId !== null
+  );
+}
+
+// TCb: the tasks whose card this timeline shows. Their completion notice would draw it twice.
+function shownSubagentIds(
+  entries: ReadonlyArray<TimelineEntry>,
+  hiddenEntryIds: ReadonlySet<string>,
+): ReadonlySet<string> {
+  return new Set(
+    entries.flatMap((entry) =>
+      entry.kind === "event" &&
+      entry.projectedItem.item.type === "subagent" &&
+      !hiddenEntryIds.has(entry.id)
+        ? [String(entry.projectedItem.item.subagentId)]
+        : [],
+    ),
+  );
+}
+
+function noticeRepeatsShownCard(entry: WorkLogEntry, shown: ReadonlySet<string>): boolean {
+  const item = entry.projectedItem?.item;
+  return (
+    item?.type === "notification" &&
+    item.source.kind === "delegated_task" &&
+    item.source.taskIds.length > 0 &&
+    item.source.taskIds.every((taskId) => shown.has(String(taskId)))
+  );
 }
 
 // Hide delegation rows only when task ids identify durable child cards; prompts can repeat.
@@ -1902,6 +1938,10 @@ export function deriveMessagesTimelineRows(
       }
     }
   }
+  const shownSubagents = shownSubagentIds(
+    timelineEntries,
+    new Set([...collapsedEntryIds, ...collapsedSupersededEntryIds]),
+  );
   const runIdIsActiveResponse = (runId: RunId | null | undefined) =>
     runId == null ? runlessWorkActive : activeVisualResponseRunIds.has(runId);
   const workEntryIsInActiveRun = (entry: WorkLogEntry) =>
@@ -2253,6 +2293,14 @@ export function deriveMessagesTimelineRows(
       compactedRunIds.has(timelineEntry.entry.runId) &&
       timelineEntry.entry.questionAnswer !== undefined &&
       claudeResumeCompactionAge(timelineEntry.entry.questionAnswer) !== null
+    ) {
+      continue;
+    }
+
+    // Skipped here, not earlier: the notice still marks where the woken response starts.
+    if (
+      timelineEntry.kind === "work" &&
+      noticeRepeatsShownCard(timelineEntry.entry, shownSubagents)
     ) {
       continue;
     }

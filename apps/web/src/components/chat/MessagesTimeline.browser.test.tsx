@@ -513,6 +513,88 @@ describe("MessagesTimeline work rows", () => {
     },
   );
 
+  it("shows a subagent's work inside its card while it runs, and on request once it is done", async () => {
+    setup();
+    const childThreadId = ThreadId.make("inline-child");
+    const now = DateTime.makeUnsafe(CREATED_AT);
+    const answer = v2Item("assistant_message", {
+      id: "child-answer",
+      threadId: childThreadId,
+      messageId: MessageId.make("child-answer"),
+      text: "Found two unused exports.",
+      streaming: false,
+      updatedAt: now,
+    });
+    using _detail = vi
+      .spyOn(environmentThreadDetails, "threadAtom")
+      .mockReturnValue(Atom.make(null) as never);
+    using _structure = vi.spyOn(environmentThreadDetails, "quietThreadAtom").mockReturnValue(
+      Atom.make({
+        environmentId: ENVIRONMENT_ID,
+        projection: {
+          thread: {
+            id: childThreadId,
+            worktreePath: null,
+            providerInstanceId: "codex",
+            lineage: { relationshipToParent: "subagent" },
+            creationSource: "mcp",
+          },
+          runs: [],
+          attempts: [],
+          nodes: [],
+          plans: [],
+          subagents: [],
+          providerSessions: [],
+          providerThreads: [],
+          providerTurns: [],
+          runtimeRequests: [],
+          turnItems: [],
+          visibleTurnItems: [],
+        },
+      }) as never,
+    );
+    using _items = vi
+      .spyOn(environmentThreadDetails, "timelineVisibleTurnItemsAtom")
+      .mockReturnValue(Atom.make([answer]) as never);
+    const subagent = (status: string) => ({
+      id: "inline-task",
+      kind: "event" as const,
+      createdAt: CREATED_AT,
+      projectedItem: v2Item("subagent", {
+        id: "inline-task",
+        status,
+        subagentId: NodeId.make("inline-task"),
+        origin: "app_owned",
+        driver: ProviderDriverKind.make("codex"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        childThreadId,
+        title: "Find dead code",
+        prompt: "Find dead code",
+        result: null,
+        startedAt: now,
+        updatedAt: now,
+      }),
+    });
+    const onOpenThread = vi.fn();
+    const props = { ...baseProps(), onOpenThread };
+    const timeline = (status: string) => (
+      <MessagesTimeline {...props} timelineEntries={[subagent(status)] as Entry[]} />
+    );
+    await using screen = await renderElement(timeline("running"));
+    const toggle = () => screen.button(/^(?!Open ).*Find dead code/);
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(screen.text()).toContain("Found two unused exports.");
+
+    await screen.rerender(timeline("completed"));
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(screen.text()).not.toContain("Found two unused exports.");
+    await click(toggle());
+    expect(screen.text()).toContain("Found two unused exports.");
+    expect(onOpenThread).not.toHaveBeenCalled();
+    await click(screen.button("Open Find dead code"));
+    expect(onOpenThread).toHaveBeenCalledWith(childThreadId, undefined, "primary");
+  });
+
   it("wraps fetched file reads and highlights more lines as they scroll into view", async () => {
     setup();
     const path = "/repo/src/a/long/path/to/worker.ts";
