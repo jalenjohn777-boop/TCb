@@ -8570,6 +8570,150 @@ describe("CodexAdapterV2 post-settle continuation", () => {
       ),
   );
 
+  it.effect("stops one running native subagent without rolling anything back", () =>
+    Effect.gen(function* () {
+      const entries = rollbackWithRunningSubagentTranscript().entries;
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario: "codex-stop-running-subagent",
+          entries: [
+            ...entries.slice(
+              0,
+              entries.findLastIndex(
+                (entry) =>
+                  "label" in entry && entry.label === "thread/backgroundTerminals/terminate/child",
+              ) + 1,
+            ),
+            { type: "runtime_exit", status: "success" },
+          ],
+        }),
+      );
+      const now = yield* DateTime.now;
+      yield* harness.runtime.startTurn(
+        makeCodexTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now,
+          attemptId: RunAttemptId.make("attempt-codex-stop-running-subagent"),
+          text: INTERRUPT_PROMPT,
+        }),
+      );
+      yield* harness.until(() =>
+        harness.events.some(
+          (event) =>
+            event.type === "provider_turn.updated" &&
+            event.threadId === harness.threadId &&
+            event.providerTurn.status === "completed",
+        ),
+      );
+      const running = harness.subagentUpdates().at(-1)?.subagent;
+      assert.equal(running?.status, "running");
+      const nativeTaskId = running?.nativeTaskRef?.nativeId;
+      const stop = harness.runtime.stopSubagent;
+      if (stop === undefined || nativeTaskId == null) throw new Error("Expected a stoppable task");
+
+      yield* stop({ providerThread: harness.providerThread, nativeTaskId });
+
+      yield* harness.until(
+        () => harness.subagentUpdates().at(-1)?.subagent.status === "interrupted",
+      );
+      const again = yield* Effect.exit(
+        stop({ providerThread: harness.providerThread, nativeTaskId }),
+      );
+      assert.equal(again._tag, "Failure");
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
+  it.effect("tells the agent that started a stopped native subagent not to wait for it", () =>
+    Effect.gen(function* () {
+      const entries = rollbackWithRunningSubagentTranscript().entries;
+      const from = (label: string) =>
+        entries.findIndex((entry) => "label" in entry && entry.label === label);
+      const title = "/root/stop_hold";
+      const harness = yield* makeCodexReplayHarness(
+        makeCodexReplayTranscript({
+          scenario: "codex-stop-subagent-of-running-turn",
+          entries: [
+            ...entries.slice(0, rootInterruptIndex),
+            ...entries.slice(from("turn/interrupt/child"), from("thread/read")),
+            {
+              type: "expect_outbound",
+              label: "turn/steer/root",
+              frame: {
+                id: 6,
+                method: "turn/steer",
+                params: {
+                  threadId: INTERRUPT_NATIVE_THREAD,
+                  expectedTurnId: INTERRUPT_NATIVE_TURN,
+                  input: [
+                    {
+                      type: "text",
+                      text: `<subagent_stopped>The user stopped the subagent ${title}. It is no longer running and will not report back, so do not wait for it. Do not start it again unless the user asks.</subagent_stopped>`,
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              type: "emit_inbound",
+              label: "turn/steer/root",
+              frame: { id: 6, result: { turnId: INTERRUPT_NATIVE_TURN } },
+            },
+            { type: "runtime_exit", status: "success" },
+          ],
+        }),
+      );
+      yield* harness.runtime.startTurn(
+        makeCodexTestTurnInput({
+          threadId: harness.threadId,
+          providerThread: harness.providerThread,
+          now: yield* DateTime.now,
+          attemptId: RunAttemptId.make("attempt-codex-stop-subagent-of-running-turn"),
+          text: INTERRUPT_PROMPT,
+        }),
+      );
+      yield* harness.until(() =>
+        harness.events.some(
+          (event) =>
+            event.type === "turn_item.updated" &&
+            event.turnItem.type === "command_execution" &&
+            event.turnItem.nativeItemRef?.nativeId === INTERRUPT_CHILD_COMMAND_ITEM &&
+            event.turnItem.status === "running",
+        ),
+      );
+      const nativeTaskId = harness.subagentUpdates().at(-1)?.subagent.nativeTaskRef?.nativeId;
+      const stop = harness.runtime.stopSubagent;
+      if (stop === undefined || nativeTaskId == null) throw new Error("Expected a stoppable task");
+
+      yield* stop({ providerThread: harness.providerThread, nativeTaskId });
+
+      yield* harness.until(
+        () => harness.subagentUpdates().at(-1)?.subagent.status === "interrupted",
+      );
+      assert.lengthOf(harness.terminalEvents(), 0);
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(
+        Layer.mergeAll(
+          IdAllocator.layer,
+          McpProviderSessions.layer,
+          NodeServices.layer,
+          NodeCrypto.layer,
+        ),
+      ),
+    ),
+  );
+
   const interruptSubagentTurnAfterStopTranscript = makeCodexReplayTranscript({
     scenario: "codex-interrupt-subagent-turn-after-stop",
     entries: [

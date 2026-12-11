@@ -9761,6 +9761,78 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
                 ),
               ),
           ),
+          // TCb: stops one of Codex's own subagents and the ones it started; its parent works on.
+          stopSubagent: Effect.fn("CodexAdapterV2.stopSubagent")(
+            function* (stopInput) {
+              const turns = Array.from((yield* Ref.get(activeTurns)).values());
+              const target = turns.find(
+                (context) =>
+                  context.subagent?.task.nativeTaskRef?.nativeId === stopInput.nativeTaskId,
+              );
+              if (target === undefined) {
+                return yield* toProtocolError("This Codex subagent has no running turn to stop.");
+              }
+              if (
+                stopInput.requestedAt !== undefined &&
+                target.subagent !== null &&
+                DateTime.toEpochMillis(target.subagent.startedAt) >
+                  DateTime.toEpochMillis(stopInput.requestedAt)
+              )
+                return;
+              for (const context of [
+                target,
+                ...turns.filter((candidate) => isDescendantCodexTurn(candidate, target)),
+              ]) {
+                const threadId = yield* getNativeThreadId(context.providerThread);
+                const interrupted = yield* client
+                  .request("turn/interrupt", { threadId, turnId: context.nativeTurnId })
+                  .pipe(Effect.timeoutOption("10 seconds"), Effect.exit);
+                if ((yield* Ref.get(activeTurns)).get(context.nativeTurnId) !== context) continue;
+                if (Exit.isFailure(interrupted)) return yield* Effect.failCause(interrupted.cause);
+                if (Option.isNone(interrupted.value)) {
+                  return yield* toProtocolError(
+                    "Codex did not confirm stopping the subagent within 10 seconds.",
+                  );
+                }
+                // Codex leaves a turn's unified exec commands running after turn/interrupt.
+                const items = (yield* Ref.get(runningCommandItemsByTurn)).get(context.nativeTurnId);
+                for (const { processId } of items?.values() ?? []) {
+                  if (processId !== undefined)
+                    yield* terminateBackgroundTerminal(threadId, processId);
+                }
+                yield* finalizeCodexTurn({
+                  context,
+                  nativeTurnId: context.nativeTurnId,
+                  status: "interrupted",
+                  completedAt: yield* DateTime.now,
+                });
+              }
+              // Codex does not tell the agent that started it, which would keep waiting for it.
+              const { owner } = approvalOwnerCodexTurn(target);
+              if ((yield* Ref.get(activeTurns)).get(owner.nativeTurnId) !== owner) return;
+              yield* client
+                .request("turn/steer", {
+                  threadId: yield* getNativeThreadId(owner.providerThread),
+                  expectedTurnId: owner.nativeTurnId,
+                  input: [
+                    {
+                      type: "text",
+                      text: `<subagent_stopped>The user stopped the subagent ${target.subagent?.task.title ?? stopInput.nativeTaskId}. It is no longer running and will not report back, so do not wait for it. Do not start it again unless the user asks.</subagent_stopped>`,
+                    },
+                  ],
+                })
+                .pipe(
+                  Effect.timeoutOption("10 seconds"),
+                  // The subagent is stopped either way, and its parent may have just finished.
+                  Effect.ignore({ log: true }),
+                );
+            },
+            Effect.mapError((cause) =>
+              cause._tag === "ProviderAdapterProtocolError"
+                ? cause
+                : toProtocolError("Codex could not stop the subagent.", cause),
+            ),
+          ),
           respondToRuntimeRequest: Effect.fn("CodexAdapterV2.respondToRuntimeRequest")(
             function* (requestInput) {
               const pending = (yield* Ref.get(pendingRuntimeRequests)).get(

@@ -5,7 +5,9 @@ import { AgentElapsed } from "./AgentElapsed";
 import { projectedSubagentsToRuntime } from "@t3tools/client-runtime/state/subagentRuntime";
 import { use, useState, type ReactNode } from "react";
 import { useThreadShell, useProject } from "../../state/entities";
-import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
+import { sideThreadKindOf, type SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
+import { resolveSubagentStopTarget } from "@t3tools/client-runtime/state/thread-subagents";
+import { useEnvironmentScope } from "../../state/session";
 import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
@@ -29,6 +31,7 @@ import {
 } from "@t3tools/client-runtime/state/subagent-display";
 import { readSelectedEffortValue } from "@t3tools/client-runtime/state/thread-execution";
 import {
+  AuthOrchestrationOperateScope,
   isOrchestrationV2WorkActive,
   ProviderDriverKind,
   type ModelSelection,
@@ -77,6 +80,7 @@ import { subagentResumedSince } from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { T3Wordmark } from "../T3Wordmark";
+import { SubagentComposer, SubagentStopButton, type SubagentStopInput } from "./SubagentControls";
 import { SubagentWork } from "./SubagentWork";
 import { TimelineRowCtx } from "./timelineRowContext";
 
@@ -564,9 +568,13 @@ function SubagentTimelineLink(props: {
     "group/subagent flex w-full min-w-0 items-center gap-2.5 rounded-md px-2 py-1.5 text-left";
   // TCb: a subagent with a thread here shows its work in place. Others only open elsewhere.
   if (open !== null && threadId !== null && rowCtx?.renderNestedRow !== undefined) {
+    const stop = agent === null ? null : resolveSubagentStopTarget(agent);
     return (
       <SubagentCard
+        parentRef={props.parentRef}
         childRef={scopeThreadRef(props.parentRef.environmentId, threadId)}
+        origin={props.origin}
+        stop={stop?.kind === "subagent" ? stop.input : null}
         subagentId={props.subagentId}
         providerInstanceId={props.providerInstanceId}
         driver={props.driver}
@@ -668,7 +676,11 @@ function useSubagentRunnerLabel(input: {
 
 /** TCb: a subagent's card. Open, it shows the subagent's work as it happens. */
 function SubagentCard(props: {
+  /** The thread that started the subagent. */
+  readonly parentRef: ScopedThreadRef;
   readonly childRef: ScopedThreadRef;
+  readonly origin: OrchestrationV2Subagent["origin"];
+  readonly stop: SubagentStopInput | null;
   readonly subagentId: NodeId;
   readonly providerInstanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind;
@@ -684,8 +696,18 @@ function SubagentCard(props: {
   readonly openTrigger: ReturnType<ReturnType<typeof useSideThreadTrigger>>;
 }) {
   const gt = useGT();
+  const m = useMessages();
   const ctx = use(TimelineRowCtx);
   const runner = useSubagentRunnerLabel(props);
+  const { environmentId } = props.childRef;
+  const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const native = props.origin === "provider_native";
+  // Messaging a finished subagent puts it back to work, which its finished task does not show.
+  const resumed =
+    useThreadShell(props.childRef)?.source.activityRunStatus != null && !props.live && !native;
+  const stop = props.stop ?? (resumed ? { threadId: props.childRef.threadId } : null);
+  const status = resumed ? "running" : props.status;
+  const parentKind = sideThreadKindOf(useThreadShell(props.parentRef)?.source);
   // Virtualized rows unmount, so the list remembers what the reader chose.
   const { expandedEntries } = ctx.workGroupViewState;
   const openKey = `subagent-open:${props.subagentId}`;
@@ -693,7 +715,7 @@ function SubagentCard(props: {
   const [chosen, setChosen] = useState<boolean | null>(() =>
     expandedEntries.has(openKey) ? true : expandedEntries.has(closedKey) ? false : null,
   );
-  const expanded = chosen ?? props.live;
+  const expanded = chosen ?? (props.live || resumed);
   const toggle = (rowId: string | undefined) => {
     if (rowId !== undefined) ctx.onToggleWorkEntry(rowId);
     expandedEntries.delete(expanded ? openKey : closedKey);
@@ -719,10 +741,10 @@ function SubagentCard(props: {
           }
         >
           <EnvironmentSubagentAvatar
-            environmentId={props.childRef.environmentId}
+            environmentId={environmentId}
             providerInstanceId={props.providerInstanceId}
             driver={props.driver}
-            status={props.status}
+            status={status}
           />
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-baseline gap-2 text-xs">
@@ -745,8 +767,8 @@ function SubagentCard(props: {
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             {props.trailing}
           </span>
-          <Badge size="sm" variant={STATUS_BADGE_VARIANTS[props.status]}>
-            {props.statusLabel}
+          <Badge size="sm" variant={STATUS_BADGE_VARIANTS[status]}>
+            {resumed ? m(subagentStatusVisual(status).label) : props.statusLabel}
           </Badge>
           <ChevronDownIcon
             aria-hidden
@@ -756,6 +778,9 @@ function SubagentCard(props: {
             )}
           />
         </button>
+        {stop !== null && canOperate ? (
+          <SubagentStopButton environmentId={environmentId} input={stop} title={props.title} />
+        ) : null}
         <Button
           size="icon-xs"
           variant="ghost"
@@ -768,6 +793,13 @@ function SubagentCard(props: {
       {expanded ? (
         <div className="border-t border-border/60">
           <SubagentWork threadRef={props.childRef} />
+          {!canOperate || (native && parentKind === "provider-subagent") ? null : (
+            <SubagentComposer
+              draftKey={props.subagentId}
+              threadRef={native ? props.parentRef : props.childRef}
+              relay={native ? { agent: runner.name ?? props.driver, title: props.title } : null}
+            />
+          )}
         </div>
       ) : null}
     </div>

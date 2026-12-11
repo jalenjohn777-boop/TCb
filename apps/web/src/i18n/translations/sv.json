@@ -23012,5 +23012,9 @@
   "226d7536d9308e9c": "Name an agent or a model in your message, or type @ to pick one. A change applies from your next message.",
   "7938265093091af7": "Reset when to delegate to default",
   "49ae01707f099e1a": "Each agent as a subagent",
-  "b6f420ee94b44042": "The model and effort an agent uses when the main agent hands it work. Name another model in your message to use that one instead. Not set means the agent's first model, or the main agent's own when both are the same agent."
+  "b6f420ee94b44042": "The model and effort an agent uses when the main agent hands it work. Name another model in your message to use that one instead. Not set means the agent's first model, or the main agent's own when both are the same agent.",
+  "73981b28462a7fe2": ["Pass this on to your subagent \"", ["title"], "\": ", ["message"]],
+  "a3104fb44a351af7": "Could not message subagent",
+  "7b397af7e7017c61": "Message this subagent",
+  "45ff127c73b48845": ["Ask ", ["agent"], " to pass a message to this subagent"]
 }
