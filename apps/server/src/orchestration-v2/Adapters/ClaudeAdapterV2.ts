@@ -2706,6 +2706,7 @@ export function makeClaudeQueryOptions(input: {
   readonly environment?: NodeJS.ProcessEnv;
   readonly mcpServers?: ClaudeQueryOptions["mcpServers"];
   readonly agentFeedback?: AgentFeedbackMode;
+  readonly subagentInstructions?: string;
   /** The thread's T3 MCP session holds the `device` capability. */
   readonly deviceToolsAvailable?: boolean;
   readonly tools?: ClaudeAgentSdkQueryTools;
@@ -2868,6 +2869,10 @@ export function makeClaudeQueryOptions(input: {
         buildRuntimeInstructions({
           harness: "Claude Code",
           agentFeedback,
+          subagentInstructions:
+            input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
+              ? undefined
+              : input.subagentInstructions,
           runtimePolicy: { cwd: input.cwd, workspace: input.workspace },
         }) +
           (input.mcpServers?.[CLAUDE_T3_MCP_SERVER] === undefined
@@ -14990,6 +14995,9 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           );
           const queryOptions = makeClaudeQueryOptions({
             agentFeedback: turnInput.agentFeedback ?? "off",
+            ...(turnInput.subagentInstructions === undefined
+              ? {}
+              : { subagentInstructions: turnInput.subagentInstructions }),
             modelSelection: turnInput.modelSelection,
             modelCatalog: catalog,
             nativeThreadId,

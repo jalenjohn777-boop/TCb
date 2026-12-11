@@ -33,6 +33,7 @@ const toolInstructions = (tools: T3CodeToolAvailability): string =>
 
 export interface CodexRuntimeInfo {
   readonly agentFeedback?: AgentFeedbackMode;
+  readonly subagentInstructions?: string | undefined;
   readonly model: string;
   readonly modelName?: string | undefined;
   readonly reasoningEffort?: string | undefined;
@@ -40,7 +41,7 @@ export interface CodexRuntimeInfo {
 
 /** Keep this outside collaboration mode; model-catalog mode text overrides client developer_instructions. */
 export function buildCodexAdditionalContext(
-  runtime: CodexRuntimeInfo,
+  { subagentInstructions, ...runtime }: CodexRuntimeInfo,
   toolsAvailable: boolean | T3CodeToolAvailability = true,
 ): Record<string, V2TurnStartParams__AdditionalContextEntry> {
   const availability = normalizeAvailability(toolsAvailable);
@@ -57,6 +58,9 @@ export function buildCodexAdditionalContext(
       kind: "application",
       value: buildRuntimeInstructions({ harness: "Codex", ...runtime }),
     },
+    ...(subagentInstructions
+      ? { t3_code_subagents: { kind: "application" as const, value: subagentInstructions } }
+      : {}),
     ...(tools ? { t3_code_tools: { kind: "application", value: tools } } : {}),
   };
 }

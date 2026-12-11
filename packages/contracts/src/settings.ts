@@ -1454,6 +1454,20 @@ export type ImportPathMapping = typeof ImportPathMapping.Type;
 export const NetworkProxyMode = Schema.Literals(["system", "manual", "off"]);
 export type NetworkProxyMode = typeof NetworkProxyMode.Type;
 
+/**
+ * TCb: when the main agent hands work to another agent. `auto` also lets it decide by itself,
+ * `named` only when the user names an agent or a model.
+ */
+export const SubagentDelegationMode = Schema.Literals(["auto", "named"]);
+export type SubagentDelegationMode = typeof SubagentDelegationMode.Type;
+
+/** TCb: the model and options a provider uses as a subagent when the main agent names none. */
+export const SubagentModelDefault = Schema.Struct({
+  model: TrimmedNonEmptyString,
+  options: Schema.optionalKey(ProviderOptionSelections),
+});
+export type SubagentModelDefault = typeof SubagentModelDefault.Type;
+
 export const ServerSettings = Schema.Struct({
   // Null means unmigrated; empty is authoritative and must not resurrect cleared preferences.
   favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
@@ -1652,6 +1666,12 @@ export const ServerSettings = Schema.Struct({
   networkProxyUrl: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   /** Used in `manual` mode: hosts that skip the proxy, in NO_PROXY form. */
   networkProxyBypass: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+  subagentDelegationMode: SubagentDelegationMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed("auto" as const)),
+  ),
+  subagentModels: Schema.Record(ProviderInstanceId, SubagentModelDefault).pipe(
+    Schema.withDecodingDefault(Effect.succeed({})),
+  ),
   textGenerationModelSelection: ModelSelection.pipe(
     Schema.withDecodingDefault(
       Effect.succeed({
@@ -2318,6 +2338,11 @@ export const ServerSettingsPatch = Schema.Struct({
   networkProxyMode: Schema.optionalKey(NetworkProxyMode),
   networkProxyUrl: Schema.optionalKey(TrimmedString),
   networkProxyBypass: Schema.optionalKey(TrimmedString),
+  subagentDelegationMode: Schema.optionalKey(SubagentDelegationMode),
+  // Merge per provider; null removes an entry.
+  subagentModels: Schema.optionalKey(
+    Schema.Record(ProviderInstanceId, Schema.NullOr(SubagentModelDefault)),
+  ),
   textGenerationModelSelection: Schema.optionalKey(ModelSelectionPatch),
   threadTitleInstructions: Schema.optionalKey(TrimmedString),
   branchNamingMode: Schema.optionalKey(BranchNamingMode),

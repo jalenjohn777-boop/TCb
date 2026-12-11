@@ -108,7 +108,12 @@ export const OrchestratorMcpTarget = Schema.Struct({
       description: "Prefer `providerInstanceId`.",
     }),
   ),
-  model: Schema.optional(TrimmedNonEmptyString),
+  model: Schema.optional(
+    TrimmedNonEmptyString.annotate({
+      description:
+        "Omit unless the user named a model: the provider's `subagentDefault` then applies.",
+    }),
+  ),
   options: Schema.optional(
     OrchestratorMcpTargetOptions.annotate({
       description:
@@ -681,6 +686,13 @@ export const OrchestratorMcpProviderCapability = Schema.Struct({
   /** Models left out of `models`: unlisted visible models, or matches past the cap with `search`. */
   omittedModels: Schema.optional(NonNegativeInt),
   runtimeModes: Schema.optional(Schema.Array(RuntimeMode)),
+  /** TCb: what `delegate_task` uses here when `target.model` is omitted, as the user saved it. */
+  subagentDefault: Schema.optional(
+    Schema.Struct({
+      model: Schema.String,
+      options: Schema.optional(Schema.Array(ProviderOptionSelection)),
+    }),
+  ),
   canRunChildTask: Schema.Boolean,
   canRunCrossProviderChildTask: Schema.Boolean,
   constraints: Schema.Array(Schema.String),

@@ -26,6 +26,7 @@ import {
   ShieldCheckIcon,
   SmartphoneIcon,
   TerminalSquareIcon,
+  WaypointsIcon,
   WrenchIcon,
   XIcon,
 } from "lucide-react";
@@ -92,6 +93,7 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/snap-shot": SnapShotIcon,
   "/settings/providers": BotIcon,
   "/settings/agent-programs": TerminalSquareIcon,
+  "/settings/subagents": WaypointsIcon,
   "/settings/tools": PlugIcon,
   "/settings/threads": MessagesSquareIcon,
   "/settings/browser": GlobeIcon,

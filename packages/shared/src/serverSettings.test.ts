@@ -282,6 +282,27 @@ describe("serverSettings helpers", () => {
     expect(settings.sourceControlWriterModelSelection).toBe(sourceControlWriterModelSelection);
   });
 
+  it("changes one agent's subagent model and leaves the others", () => {
+    const codex = ProviderInstanceId.make("codex");
+    const claude = ProviderInstanceId.make("claudeAgent");
+    const saved = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, {
+      subagentModels: {
+        [codex]: { model: "gpt-6", options: [{ id: "reasoningEffort", value: "high" }] },
+        [claude]: { model: "opus" },
+      },
+    });
+    const changed = applyServerSettingsPatch(saved, {
+      subagentModels: { [codex]: { model: "gpt-6-mini" } },
+    });
+    expect(changed.subagentModels).toEqual({
+      [codex]: { model: "gpt-6-mini" },
+      [claude]: { model: "opus" },
+    });
+    expect(
+      applyServerSettingsPatch(changed, { subagentModels: { [claude]: null } }).subagentModels,
+    ).toEqual({ [codex]: { model: "gpt-6-mini" } });
+  });
+
   it("routes every text task but review guides to a text generator, until it is turned off", () => {
     const generatorId = ProviderInstanceId.make("openrouter");
     const selection = createModelSelection(generatorId, "openai/gpt-5-mini");

@@ -31,6 +31,7 @@ export type SettingsPath =
   | "/settings/snap-shot"
   | "/settings/providers"
   | "/settings/agent-programs"
+  | "/settings/subagents"
   | "/settings/tools"
   | "/settings/threads"
   | "/settings/browser"
@@ -116,6 +117,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/snap-shot": msg("SnapShots"),
   "/settings/providers": msg("Providers"),
   "/settings/agent-programs": msg("Agent programs"),
+  "/settings/subagents": msg("Subagents"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
   "/settings/devices": msg("Devices"),
@@ -166,6 +168,7 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
     paths: [
       "/settings/providers",
       "/settings/agent-programs",
+      "/settings/subagents",
       "/settings/tools",
       "/settings/threads",
       "/settings/browser",
@@ -353,6 +356,13 @@ const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/agent-programs",
     targetId: "agent-programs",
     searchTerms: [msg("agent program binary codex claude desktop app cli path version update")],
+  },
+  {
+    id: "subagents",
+    title: msg("Subagents"),
+    to: "/settings/subagents",
+    targetId: "subagents",
+    searchTerms: [msg("subagent delegate main agent model effort codex claude antigravity")],
   },
   {
     id: "network-proxy",
@@ -1681,6 +1691,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/keybindings": null,
   "/settings/providers": null,
   "/settings/agent-programs": "environment",
+  "/settings/subagents": "environment",
   "/settings/threads": null,
   "/settings/browser": null,
   "/settings/devices": null,

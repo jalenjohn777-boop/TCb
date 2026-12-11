@@ -3687,6 +3687,12 @@ describe("OrchestratorMcpService provider resolution", () => {
           ],
         } as const;
         const override = [{ id: "reasoningEffort", value: "max" }] as const;
+        const savedAntigravity = {
+          [antigravityId]: {
+            model: "gemini-4-neon",
+            options: [{ id: "thought_level", value: "high" }],
+          },
+        };
         const cases = [
           {
             name: "partial override",
@@ -3763,6 +3769,34 @@ describe("OrchestratorMcpService provider resolution", () => {
               ],
             },
           },
+          {
+            name: "saved subagent model",
+            subagentModels: savedAntigravity,
+            target: { providerInstanceId: antigravityId },
+            expected: { instanceId: antigravityId, ...savedAntigravity[antigravityId] },
+          },
+          {
+            name: "saved subagent model with another effort",
+            subagentModels: savedAntigravity,
+            target: { providerInstanceId: antigravityId, options: { thought_level: "medium" } },
+            expected: {
+              instanceId: antigravityId,
+              model: "gemini-4-neon",
+              options: [{ id: "thought_level", value: "medium" }],
+            },
+          },
+          {
+            name: "saved subagent model on the parent's own provider",
+            subagentModels: { [codexInstanceId]: { model: "other-model" } },
+            target: {},
+            expected: { instanceId: codexInstanceId, model: "other-model", options: [] },
+          },
+          {
+            name: "a named model over the saved one",
+            subagentModels: { [codexInstanceId]: { model: "other-model" } },
+            target: { model: inherited.model },
+            expected: inherited,
+          },
         ] as const;
         for (const testCase of cases) {
           const commands: Array<unknown> = [];
@@ -3800,7 +3834,9 @@ describe("OrchestratorMcpService provider resolution", () => {
                   } as never;
                 }),
             }),
-            ServerSettings.layerTest(),
+            ServerSettings.layerTest({
+              subagentModels: "subagentModels" in testCase ? testCase.subagentModels : {},
+            }),
             providerRegistryLayer([
               {
                 ...providerSnapshot({
@@ -3876,6 +3912,16 @@ describe("OrchestratorMcpService provider resolution", () => {
             const service = yield* OrchestratorMcpService.OrchestratorMcpService;
             const capabilities = yield* service.capabilities(scope);
             assert.deepEqual(capabilities.inheritedOptions, inherited.options);
+            assert.deepEqual(
+              Object.fromEntries(
+                capabilities.providers.flatMap((provider) =>
+                  provider.subagentDefault === undefined
+                    ? []
+                    : [[provider.providerInstanceId, provider.subagentDefault]],
+                ),
+              ),
+              "subagentModels" in testCase ? testCase.subagentModels : {},
+            );
             yield* service.delegateTask(scope, {
               task: "Review the change.",
               target: yield* decodeTarget(testCase.target),

@@ -30,6 +30,7 @@ import {
   ThreadDetailsUsage,
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
+import { ThreadDetailsSubagents } from "./ThreadDetailsSubagents";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
@@ -305,6 +306,13 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                 threadId={props.threadId}
                 showLineage={visible.lineage}
                 showSideChats={visible.sideChats}
+              />
+            ) : null,
+          subagents:
+            density === "full" && visible.subagents ? (
+              <ThreadDetailsSubagents
+                environmentId={props.environmentId}
+                mainInstanceId={props.usage.providerInstanceId}
               />
             ) : null,
           tasks:

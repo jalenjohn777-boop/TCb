@@ -21968,5 +21968,23 @@
     },
     ". When another copy on this computer passes, the agent switches to it."
   ],
-  "3487bafa660d95a0": "Codex and Claude run the program their desktop app ships when it is installed, and a separately installed one otherwise. When a desktop app updates, idle agents switch to the new program at once; agents still working switch when their current task ends. A program not seen before is self-checked first: it must start, list models and open a session, without sending anything. If it fails and another copy on this computer passes, the agent runs that one instead. A path typed in an agent's settings is always kept. A missing program can be installed here with the vendor's own install script."
+  "3487bafa660d95a0": "Codex and Claude run the program their desktop app ships when it is installed, and a separately installed one otherwise. When a desktop app updates, idle agents switch to the new program at once; agents still working switch when their current task ends. A program not seen before is self-checked first: it must start, list models and open a session, without sending anything. If it fails and another copy on this computer passes, the agent runs that one instead. A path typed in an agent's settings is always kept. A missing program can be installed here with the vendor's own install script.",
+  "de6d7dcd45e53312": ["Model ", ["name"], " uses as a subagent"],
+  "8336de3e8ac58a0d": "Not set",
+  "9c6853193a033bec": ["Clear ", ["name"], "'s subagent model"],
+  "d365da9e0fee8864": "No models yet",
+  "827caf5846bbaf5e": "Subagent models",
+  "7e1e6ac97de45b6b": "Agents when delegated to",
+  "d7cfa27458164167": "Main agent",
+  "9a471246c0b75e69": "Subagents",
+  "e061cc1b05f0ebed": "subagent delegate main agent model effort codex claude antigravity",
+  "281ce047dadd454b": "When I name one, or the main agent decides",
+  "44828edd72a1cb62": "Only when I name one",
+  "0e7dac2459384873": "Delegating work",
+  "a624687d82e0b295": "The agent you pick in the composer is the main agent. It can hand parts of the work to the other agents, which run at the same time and report back to it.",
+  "efdfe76882b49a48": "When to delegate",
+  "226d7536d9308e9c": "Name an agent or a model in your message, or type @ to pick one. A change applies from your next message.",
+  "7938265093091af7": "Reset when to delegate to default",
+  "49ae01707f099e1a": "Each agent as a subagent",
+  "b6f420ee94b44042": "The model and effort an agent uses when the main agent hands it work. Name another model in your message to use that one instead. Not set means the agent's first model, or the main agent's own when both are the same agent."
 }

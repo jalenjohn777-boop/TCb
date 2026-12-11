@@ -20,6 +20,7 @@ import {
   type RunId,
   ThreadId,
   type OrchestrationV2TurnItem,
+  isDelegatedAppThread,
   type ProviderThreadId,
   type ProviderTurnId,
 } from "@t3tools/contracts";
@@ -90,6 +91,7 @@ import {
   endOrphanedNativeSubagent,
   endRunlessRootTurns,
 } from "@t3tools/provider-core/server/subagentProjection";
+import { buildSubagentInstructions } from "@t3tools/provider-core/server/subagentInstructions";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
@@ -574,6 +576,19 @@ export const layerWithOptions = (
             Effect.map((settings) => settings.agentFeedback.mode),
             Effect.orElseSucceed(() => "off" as const),
           );
+      // TCb: read per turn too, so a changed delegation mode needs no restart.
+      const turnSubagentInstructions = (input: ProviderAdapter.ProviderAdapterV2TurnInput) =>
+        Option.isNone(serverSettings) || isDelegatedAppThread(input.appThread)
+          ? Effect.succeed({})
+          : serverSettings.value.getSettings.pipe(
+              Effect.map((settings) => ({
+                subagentInstructions: buildSubagentInstructions(
+                  settings,
+                  input.modelSelection.instanceId,
+                ),
+              })),
+              Effect.orElseSucceed(() => ({})),
+            );
       const agentAccessSettings = Effect.fn("ProviderSessionManagerV2.agentAccessSettings")(
         function* (threadId: ThreadId) {
           if (Option.isNone(serverSettings))
@@ -3122,8 +3137,10 @@ export const layerWithOptions = (
             ),
           startTurn: (input) =>
             busyTurn(input, () =>
-              agentFeedbackMode.pipe(
-                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
+              Effect.all([agentFeedbackMode, turnSubagentInstructions(input)]).pipe(
+                Effect.flatMap(([agentFeedback, subagents]) =>
+                  runtime.startTurn({ ...input, agentFeedback, ...subagents }),
+                ),
                 turnMetrics("send", input.modelSelection.model),
               ),
             ),

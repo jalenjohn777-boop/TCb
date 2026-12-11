@@ -62,6 +62,7 @@ import {
   scheduledTaskThreadMode,
   type ServerProvider,
   type ServerProviderModel,
+  type ServerSettings as ServerSettingsValue,
   ThreadId,
   isOrchestrationV2WorkActive,
   latestProviderTurnForAttempt,
@@ -1819,6 +1820,8 @@ const make = Effect.gen(function* () {
     readonly providers: ReadonlyArray<ServerProvider>;
     /** Receipt replays bypass current settings because they start no work. Dispatch must reuse the checked command ID. */
     readonly skipProjectEnablementFilter?: boolean;
+    /** TCb: the user's saved subagent model per provider, for delegated tasks only. */
+    readonly subagentModels?: ServerSettingsValue["subagentModels"];
     /** A retry replays its accepted command; refusing it here would lose that replay. */
     readonly skipAgentModeRefusal?: boolean;
   }): Effect.fn.Return<ResolvedTarget, OrchestratorMcpFailure> {
@@ -1897,7 +1900,8 @@ const make = Effect.gen(function* () {
     }
 
     const inheritedSelection = input.parent.thread.modelSelection;
-    const requestedModel = input.target?.model;
+    const savedDefault = input.subagentModels?.[instanceId];
+    const requestedModel = input.target?.model ?? savedDefault?.model;
     const antigravityTarget =
       requestedModel === undefined ? undefined : antigravitySuffixedModel(provider, requestedModel);
     const model =
@@ -1927,10 +1931,17 @@ const make = Effect.gen(function* () {
       input.target?.options,
       optionCatalogModel,
     );
+    // Saved effort belongs to the saved model, so naming another model drops it.
+    const savedOptions =
+      savedDefault !== undefined &&
+      (advertisedModel(provider, savedDefault.model)?.slug ?? savedDefault.model) ===
+        (advertised?.slug ?? model)
+        ? knownOptions(savedDefault.options ?? [], descriptors)
+        : undefined;
     if (input.skipAgentModeRefusal !== true) {
       yield* refuseAgentModePick({
         callerRuntimeMode: input.parent.thread.runtimeMode,
-        picked: requestedOptions,
+        picked: requestedOptions ?? savedOptions,
         descriptors: descriptors ?? [],
         held:
           instanceId === input.parent.thread.modelSelection.instanceId
@@ -1943,12 +1954,14 @@ const make = Effect.gen(function* () {
       instanceId === inheritedSelection.instanceId &&
       (advertised?.slug ?? model) ===
         (advertisedModel(provider, inheritedSelection.model)?.slug ?? inheritedSelection.model);
-    let options = inheritsOptions
-      ? knownOptions(
-          withLegacyUltracodeEffort(descriptors, inheritedSelection.options),
-          descriptors,
-        )
-      : undefined;
+    let options =
+      savedOptions ??
+      (inheritsOptions
+        ? knownOptions(
+            withLegacyUltracodeEffort(descriptors, inheritedSelection.options),
+            descriptors,
+          )
+        : undefined);
     if (requestedOptions !== undefined || antigravityTarget !== undefined) {
       const selections = new Map(
         (requestedOptions?.length === 0 ? [] : (options ?? [])).map((selection) => [
@@ -3058,6 +3071,9 @@ const make = Effect.gen(function* () {
             provider.supportedRuntimeModes.length === 0
               ? {}
               : { runtimeModes: [...provider.supportedRuntimeModes] }),
+            ...(settings.subagentModels[provider.instanceId] === undefined
+              ? {}
+              : { subagentDefault: settings.subagentModels[provider.instanceId] }),
             canRunChildTask: constraints.length === 0,
             canRunCrossProviderChildTask: constraints.length === 0,
             constraints: [...constraints],
@@ -3125,6 +3141,9 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      const settings = yield* serverSettings.getSettings.pipe(
+        Effect.mapError(() => failure("orchestration_error", "Unable to read server settings.")),
+      );
       const target = yield* resolveTargetRechecking({
         parent,
         target: input.target,
@@ -3132,6 +3151,7 @@ const make = Effect.gen(function* () {
         cwd: yield* parentWorkspaceCwd(parent),
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
+        subagentModels: settings.subagentModels,
       });
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
