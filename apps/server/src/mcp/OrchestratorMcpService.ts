@@ -7,6 +7,7 @@ import {
   MessageId,
   type ModelSelection,
   NodeId,
+  ORCHESTRATOR_MCP_QUEUED_TASK_NEXT,
   ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
   TurnItemId,
   type OrchestrationV2Run,
@@ -119,7 +120,9 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
+import { isQueuedSubagent, subagentMustQueue } from "../orchestration-v2/subagentSlots.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
+import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { isSnoozed } from "../orchestration-v2/ThreadSettlementService.ts";
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -1471,6 +1474,8 @@ const make = Effect.gen(function* () {
   const gitDriver = yield* GitVcsDriver.GitVcsDriver;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const remoteDelegation = yield* RemoteDelegation.RemoteDelegation;
+  // TCb: an agent may start several tasks at once, and each must see the ones before it.
+  const subagentAdmission = yield* KeyedLock.make<ThreadId>();
 
   const requireProject = (projectId: ProjectId) =>
     projects.getById(projectId).pipe(
@@ -2106,9 +2111,11 @@ const make = Effect.gen(function* () {
             task.cancelledRunId !== undefined && runStatus === "completed"
             ? "interrupted"
             : runStatus
-          : runStatus === "queued" || runStatus === "starting"
-            ? runStatus
-            : "running";
+          : isQueuedSubagent(task)
+            ? "queued"
+            : runStatus === "queued" || runStatus === "starting"
+              ? runStatus
+              : "running";
     // Fetch assistant transcript records only when deriving an unstored result or a distinct follow-up summary.
     const summaryRun =
       task.result === null && isTerminalTaskStatus(status) ? taskResultRun : undefined;
@@ -2228,7 +2235,12 @@ const make = Effect.gen(function* () {
     const response: OrchestratorMcpDelegateTaskResult =
       endsTaskWait(result) || task.completionDelivery?.state === "disposed"
         ? result
-        : { ...result, next: ORCHESTRATOR_MCP_RUNNING_TASK_NEXT };
+        : {
+            ...result,
+            next: isQueuedSubagent(task)
+              ? ORCHESTRATOR_MCP_QUEUED_TASK_NEXT
+              : ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
+          };
     if (
       acknowledgeTerminal &&
       isTerminalTaskStatus(status) &&
@@ -3271,39 +3283,51 @@ const make = Effect.gen(function* () {
           // ThreadManagementService.dispatch is the chokepoint for this command
           // type's own enablement check, using the same command id and its
           // receipt-replay exemption, so no separate assert runs here.
-          const result = yield* threadManagement
-            .dispatch({
-              type: "delegated_task.request",
-              createdBy: "agent",
-              creationSource: "mcp",
-              commandId,
-              parentThreadId: scope.thread.threadId,
-              parentRunId: parentRun.id,
-              parentNodeId,
-              task:
-                workspaceStrategy === undefined || settings.subagentAccess === "shared"
-                  ? taskPrompt(input)
-                  : `${taskPrompt(input)}\n\n${SUBAGENT_WORKTREE_NOTE}`,
-              ...(title === undefined ? {} : { title }),
-              modelSelection: target.modelSelection,
-              runtimeMode,
-              interactionMode,
-              ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
-              // Async delegations wake the parent on every child terminal; wait
-              // delegations deliver through the blocking tool call until `awaitTask`
-              // gives up the wait (timeout, cancelled call) and upgrades the wake.
-              completionWake: input.mode === "wait" ? "settled_only" : "always",
-            })
-            .pipe(
-              Effect.mapError((error) =>
-                error._tag === "ThreadManagementProviderInstanceDisabledError"
-                  ? threadManagementFailure(error)
-                  : failure(
-                      "orchestration_error",
-                      `Unable to create delegated task: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
-                    ),
-              ),
-            );
+          const request = Effect.fnUntraced(function* () {
+            const queued =
+              !isRetryOfAcceptedDelegation &&
+              subagentMustQueue(
+                (yield* loadThreadRecords(scope.thread.threadId, ["subagents"], {
+                  omitSettledSubagents: true,
+                })).subagents,
+                settings.subagentLimit,
+              );
+            return yield* threadManagement
+              .dispatch({
+                type: "delegated_task.request",
+                createdBy: "agent",
+                creationSource: "mcp",
+                commandId,
+                parentThreadId: scope.thread.threadId,
+                parentRunId: parentRun.id,
+                parentNodeId,
+                task:
+                  workspaceStrategy === undefined || settings.subagentAccess === "shared"
+                    ? taskPrompt(input)
+                    : `${taskPrompt(input)}\n\n${SUBAGENT_WORKTREE_NOTE}`,
+                ...(title === undefined ? {} : { title }),
+                modelSelection: target.modelSelection,
+                runtimeMode,
+                interactionMode,
+                ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
+                ...(queued ? { queued } : {}),
+                // Async delegations wake the parent on every child terminal; wait
+                // delegations deliver through the blocking tool call until `awaitTask`
+                // gives up the wait (timeout, cancelled call) and upgrades the wake.
+                completionWake: input.mode === "wait" ? "settled_only" : "always",
+              })
+              .pipe(
+                Effect.mapError((error) =>
+                  error._tag === "ThreadManagementProviderInstanceDisabledError"
+                    ? threadManagementFailure(error)
+                    : failure(
+                        "orchestration_error",
+                        `Unable to create delegated task: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
+                      ),
+                ),
+              );
+          });
+          const result = yield* subagentAdmission.withLock(scope.thread.threadId, request());
           const taskEvent = result.storedEvents.find(
             (stored) =>
               stored.event.type === "subagent.updated" &&
@@ -3322,6 +3346,8 @@ const make = Effect.gen(function* () {
               stored.event.type === "run.created" && stored.event.threadId === childThreadId,
           );
           if (
+            // TCb: SubagentQueue prepares a queued task's run when its turn comes.
+            taskEvent.event.payload.status !== "pending" &&
             childThreadId !== null &&
             childRunEvent?.event.type === "run.created" &&
             childRunEvent.event.payload.workspacePreparation !== undefined

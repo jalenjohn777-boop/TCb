@@ -46,6 +46,7 @@ export function subagentGroupSummary(
 
 const SUBAGENT_STATUS_COUNTS = {
   working: ({ count }: { count: number }) => msg`${{ count }} working`,
+  queued: ({ count }: { count: number }) => msg`${{ count }} queued`,
   done: ({ count }: { count: number }) => msg`${{ count }} done`,
   failed: ({ count }: { count: number }) => msg`${{ count }} failed`,
   stopped: ({ count }: { count: number }) => msg`${{ count }} stopped`,
@@ -56,9 +57,10 @@ export function summarizeSubagentStatuses(
   statuses: ReadonlyArray<OrchestrationV2TurnItemStatus>,
   resolve: M = mFallback,
 ): string {
-  const counts = { working: 0, done: 0, failed: 0, stopped: 0, idle: 0 };
+  const counts = { working: 0, queued: 0, done: 0, failed: 0, stopped: 0, idle: 0 };
   for (const status of statuses) {
-    if (status === "pending" || status === "running" || status === "waiting") counts.working += 1;
+    if (status === "running" || status === "waiting") counts.working += 1;
+    else if (status === "pending") counts.queued += 1;
     else if (status === "completed") counts.done += 1;
     else if (status === "failed") counts.failed += 1;
     else if (status === "idle") counts.idle += 1;

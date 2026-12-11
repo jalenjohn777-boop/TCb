@@ -31,6 +31,7 @@ import {
 } from "./RestartContinuation.ts";
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts";
 import { queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts";
+import { isQueuedSubagent } from "./subagentSlots.ts";
 import {
   endOrphanedNativeSubagent,
   endRunlessRootTurns,
@@ -1109,6 +1110,23 @@ export const make = Effect.gen(function* () {
     },
   );
 
+  /** TCb: a queued subagent has started nothing, so it keeps waiting through a restart. */
+  const waitsInSubagentQueue = Effect.fnUntraced(function* (
+    projection: ProjectionStore.ProjectionRuntimeRecoveryState,
+  ) {
+    if (!projection.runs.some((run) => run.status === "preparing")) return false;
+    const { forkedFrom, id, lineage } = projection.thread;
+    if (lineage.parentThreadId === null || forkedFrom?.type !== "node") return false;
+    const parent = yield* projections
+      .getThreadRecords(lineage.parentThreadId, ["subagents"], {
+        subagentIds: [forkedFrom.nodeId],
+      })
+      .pipe(Effect.orElseSucceed(() => null));
+    return (
+      parent?.subagents.some((task) => task.childThreadId === id && isQueuedSubagent(task)) === true
+    );
+  });
+
   const reconcile = Effect.fn("ProviderRuntimeRecoveryService.reconcile")(function* (
     trigger: "startup" | "shutdown",
   ) {
@@ -1143,6 +1161,7 @@ export const make = Effect.gen(function* () {
                 }),
             ),
           );
+          if (yield* waitsInSubagentQueue(projection)) continue;
           const enabled =
             continueAfterRestart !== null &&
             resolveProjectSettings(continueAfterRestart, projection.thread.projectId).settings

@@ -183,6 +183,7 @@ it.layer(layerTest)("RuntimePolicyV2", (it) => {
       ]);
       assert.isUndefined((yield* resolve(null, "full-access")).confinement);
       assert.isUndefined((yield* resolve("subagent", "approval-required")).confinement);
+      assert.equal((yield* resolve(null, "full-access")).subagentLimit, 3);
     }),
   );
 

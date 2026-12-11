@@ -2726,6 +2726,39 @@ export function claudeConfinementHook(
   };
 }
 
+// Claude reports a subagent it starts within moments; a launch it never reports frees its place.
+const CLAUDE_SUBAGENT_LAUNCH_MS = 30_000;
+
+/** TCb: refuses the built-in subagents over the user's limit. Claude has no such setting. */
+export function makeClaudeSubagentLimit(now: () => number) {
+  const launches = new Map<string, number>();
+  return (input: {
+    readonly toolUseId: string;
+    readonly limit: number | undefined;
+    readonly running: number;
+    /** Whether the launch with this tool use id has become a subagent. */
+    readonly started: (toolUseId: string) => boolean;
+  }): Awaited<ReturnType<HookCallback>> => {
+    for (const [toolUseId, launchedAt] of launches) {
+      if (input.started(toolUseId) || now() - launchedAt > CLAUDE_SUBAGENT_LAUNCH_MS) {
+        launches.delete(toolUseId);
+      }
+    }
+    if (input.limit === undefined) return {};
+    if (input.running + launches.size < input.limit) {
+      launches.set(input.toolUseId, now());
+      return {};
+    }
+    return {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: `The user allows ${input.limit} subagents at a time, and that many run already. Start this one when one of them finishes.`,
+      },
+    };
+  };
+}
+
 const subagentDeviceInstructions: HookCallback = () =>
   Promise.resolve({
     hookSpecificOutput: {
@@ -7049,6 +7082,21 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         // Background subagents can finish after root settlement; retain their registry for wake evidence and hydration.
         const sessionSubagentsByTaskId = yield* Ref.make(new Map<string, ActiveClaudeSubagent>());
         const sessionSubagentTaskIdsByToolUseId = yield* Ref.make(new Map<string, string>());
+        const subagentClock = yield* Clock.Clock;
+        const subagentLimit = makeClaudeSubagentLimit(() =>
+          subagentClock.currentTimeMillisUnsafe(),
+        );
+        const refuseSubagentOverLimit = Effect.fnUntraced(function* (toolUseId: string) {
+          const policy = (yield* Ref.get(activeTurn))?.input.runtimePolicy;
+          const subagents = yield* Ref.get(sessionSubagentsByTaskId);
+          const started = yield* Ref.get(sessionSubagentTaskIdsByToolUseId);
+          return subagentLimit({
+            toolUseId,
+            limit: policy?.subagentLimit,
+            running: [...subagents.values()].filter(({ task }) => task.status === "running").length,
+            started: (id) => started.has(id),
+          });
+        });
         // Claude may never answer a background move; later steers must wait on the same request.
         const backgroundMovesByToolUseId = new Map<string, Fiber.Fiber<void>>();
         const subagentToolCalls = new Map<string, ActiveClaudeToolCall>();
@@ -14805,6 +14853,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 return pendingWake !== undefined && (yield* pendingWake) ? { continue: false } : {};
               }),
             );
+          const confinementHook =
+            turnInput.runtimePolicy.confinement === undefined
+              ? undefined
+              : claudeConfinementHook(
+                  turnInput.runtimePolicy.confinement,
+                  turnInput.runtimePolicy.cwd,
+                );
           const mcpOverrides = claudeMcpQueryOverrides({
             mcpSession,
             readOnlySandbox:
@@ -15089,14 +15144,10 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             onUserDialog,
             onElicitation,
             onStop,
-            ...(turnInput.runtimePolicy.confinement === undefined
-              ? {}
-              : {
-                  onPreToolUse: claudeConfinementHook(
-                    turnInput.runtimePolicy.confinement,
-                    turnInput.runtimePolicy.cwd,
-                  ),
-                }),
+            onPreToolUse: (hook, ...rest) =>
+              hook.hook_event_name === "PreToolUse" && hook.tool_name === "Agent"
+                ? runPromise(refuseSubagentOverLimit(hook.tool_use_id))
+                : (confinementHook?.(hook, ...rest) ?? Promise.resolve({})),
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),

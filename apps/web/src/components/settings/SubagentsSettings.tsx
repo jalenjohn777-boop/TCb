@@ -34,6 +34,8 @@ const MODES = {
   named: msg("Only when I name one"),
 } satisfies Record<SubagentDelegationMode, string>;
 
+const LIMITS = [1, 2, 3, 4, 5, 6, 8, 10];
+
 /** TCb: when the main agent hands out work, and what each agent uses when it gets some. */
 export function SubagentsSettings() {
   const gt = useGT();
@@ -43,6 +45,7 @@ export function SubagentsSettings() {
   const canWrite = useScopedSettingsWriteAllowed();
   const modeMixed = useScopedSettingsMixed(["subagentDelegationMode"]);
   const accessMixed = useScopedSettingsMixed(["subagentAccess"]);
+  const limitMixed = useScopedSettingsMixed(["subagentLimit"]);
   const { targets } = useSettingsScope();
   const { environments } = useEnvironments();
   const environmentIds = [...new Set(targets.map((target) => target.environmentId))];
@@ -139,6 +142,46 @@ export function SubagentsSettings() {
                 {SubagentAccess.literals.map((access) => (
                   <SelectItem key={access} value={access}>
                     {m(ACCESS[access])}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["subagentLimit"]}
+          title={gt`Subagents at once`}
+          description={gt`When the main agent hands out more work than this, the rest wait and start by themselves as others finish. Each main thread counts its own subagents.`}
+          resetAction={
+            limitMixed || settings.subagentLimit !== DEFAULT_SERVER_SETTINGS.subagentLimit ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset subagents at once to default`}
+                onClick={() =>
+                  updateSettings({ subagentLimit: DEFAULT_SERVER_SETTINGS.subagentLimit })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={limitMixed ? null : settings.subagentLimit}
+              disabled={!canWrite}
+              onValueChange={(value) => {
+                if (value !== null) updateSettings({ subagentLimit: value });
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={gt`Subagents at once`}>
+                <SelectValue>
+                  {(value: number | null) =>
+                    value ?? gt({ context: "values differ across targets" })`Mixed`
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {LIMITS.map((limit) => (
+                  <SelectItem key={limit} value={limit}>
+                    {limit}
                   </SelectItem>
                 ))}
               </SelectPopup>

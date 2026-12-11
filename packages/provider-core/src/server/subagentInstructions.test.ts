@@ -18,6 +18,12 @@ describe("buildSubagentInstructions", () => {
     assert.include(named, "Never delegate on your own initiative");
   });
 
+  it("states how many subagents may run at once", () => {
+    const one = { ...DEFAULT_SERVER_SETTINGS, subagentLimit: 1 };
+    assert.include(buildSubagentInstructions(DEFAULT_SERVER_SETTINGS, codex), "allows 3 subagents");
+    assert.include(buildSubagentInstructions(one, codex), "allows 1 subagent at a time");
+  });
+
   it("explains worktrees unless subagents share the main agent's checkout", () => {
     const shared = { ...DEFAULT_SERVER_SETTINGS, subagentAccess: "shared" as const };
     assert.include(buildSubagentInstructions(DEFAULT_SERVER_SETTINGS, codex), "worktreePath");

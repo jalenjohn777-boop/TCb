@@ -371,6 +371,27 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     assert.equal(nonblocking({ MCP_CONNECTION_NONBLOCKING: "1" }, true), "1");
   });
 
+  it("refuses the built-in subagents over the user's limit until one finishes", () => {
+    let now = 0;
+    const limit = ClaudeAdapterV2.makeClaudeSubagentLimit(() => now);
+    const launched = new Set<string>();
+    const launch = (toolUseId: string, running: number) =>
+      "hookSpecificOutput" in
+      limit({ toolUseId, limit: 2, running, started: (id) => launched.has(id) })
+        ? "refused"
+        : "allowed";
+    // Two start together, before Claude reports either of them.
+    assert.equal(launch("a", 0), "allowed");
+    assert.equal(launch("b", 0), "allowed");
+    assert.equal(launch("c", 0), "refused");
+    launched.add("a").add("b");
+    assert.equal(launch("c", 2), "refused");
+    assert.equal(launch("c", 1), "allowed");
+    // A launch that never becomes a subagent frees its place.
+    now = 60_000;
+    assert.equal(launch("d", 1), "allowed");
+  });
+
   it("denies a confined subagent's changes outside its own worktree", async () => {
     const hook = ClaudeAdapterV2.claudeConfinementHook(
       { roots: ["/worktrees/child"], protectedRoot: "/project" },

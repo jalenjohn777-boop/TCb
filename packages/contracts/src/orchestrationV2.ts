@@ -4133,6 +4133,8 @@ export const OrchestrationV2Command = Schema.Union([
     runtimeMode: RuntimeMode,
     interactionMode: ProviderInteractionMode,
     workspaceStrategy: Schema.optional(OrchestrationV2ThreadLaunchWorkspaceStrategy),
+    /** TCb: too many subagents run already: the task is pending until `delegated_task.start`. */
+    queued: Schema.optional(Schema.Boolean),
     // Defaults to settled_only; fire-and-forget wakes require always.
     completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
     createdAt: Schema.optional(Schema.DateTimeUtc),
@@ -4318,6 +4320,13 @@ const OrchestrationV2InternalCommand = Schema.Union([
     completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
     /** Its run there is queued: the task is pending until `delegated_task.remote.start`. */
     queued: Schema.optional(Schema.Boolean),
+  }),
+  /** TCb: a queued task's turn came: the task runs. Its child run is released separately. */
+  Schema.Struct({
+    type: Schema.Literal("delegated_task.start"),
+    commandId: CommandId,
+    parentThreadId: ThreadId,
+    taskId: NodeId,
   }),
   /** The queued run there of a pending remote task started: the task runs. */
   Schema.Struct({

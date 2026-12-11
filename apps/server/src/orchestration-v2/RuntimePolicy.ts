@@ -1,4 +1,5 @@
 import {
+  DEFAULT_SERVER_SETTINGS,
   isRuntimeModeAbove,
   managedRuntimeModeCeilingMessage,
   ModelSelection,
@@ -191,14 +192,14 @@ export const layerFromProjectStore: Layer.Layer<
             ),
           );
         const runtimeMode = providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes);
+        const { subagentAccess, subagentLimit } = yield* getSettings.pipe(
+          Effect.orElseSucceed(() => DEFAULT_SERVER_SETTINGS),
+        );
         // TCb: a delegated subagent has full access only in its own worktree.
         const confined =
           runtimeMode === "full-access" &&
           input.thread.lineage.relationshipToParent === "subagent" &&
-          (yield* getSettings.pipe(
-            Effect.map((settings) => settings.subagentAccess !== "shared"),
-            Effect.orElseSucceed(() => true),
-          ));
+          subagentAccess !== "shared";
         const projectRoot =
           confined && input.thread.worktreePath !== null
             ? yield* projects.get(input.thread.projectId).pipe(
@@ -210,6 +211,7 @@ export const layerFromProjectStore: Layer.Layer<
           runtimeMode,
           interactionMode: input.thread.interactionMode,
           cwd,
+          subagentLimit,
           ...(confined
             ? {
                 confinement: {

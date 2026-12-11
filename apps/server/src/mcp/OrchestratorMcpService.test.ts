@@ -2396,6 +2396,103 @@ describe("OrchestratorMcpService provider resolution", () => {
       }),
   );
 
+  it.effect("queues the delegated tasks over the user's limit, even when all start at once", () =>
+    Effect.gen(function* () {
+      const commands: Array<{ readonly queued?: boolean }> = [];
+      const prepared: Array<unknown> = [];
+      const tasks: Array<{ readonly id: NodeId; readonly status: string }> = [];
+      const newTask = (queued: boolean) => ({
+        id: NodeId.make(`task-${commands.length}`),
+        threadId: parentThreadId,
+        runId: parentRunId,
+        parentNodeId,
+        origin: "app_owned",
+        driver: ProviderDriverKind.make("codex"),
+        providerInstanceId: codexInstanceId,
+        childThreadId: ThreadId.make(`child-${commands.length}`),
+        model: "gpt-5.4",
+        status: queued ? "pending" : "running",
+        result: null,
+      });
+      const dependencies = Layer.mergeAll(
+        NodeServices.layer,
+        NodeCrypto.layer,
+        Layer.mock(ThreadManagementService.ThreadManagementService)({
+          hasReceipt: () => Effect.succeed(false),
+          assertProviderInstanceEnabled: () => Effect.void,
+          isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+          getThreadRecords: (threadId) =>
+            Effect.succeed(threadId === parentThreadId ? parentProjection(tasks) : childProjection),
+          dispatch: (command) =>
+            Effect.gen(function* () {
+              yield* Effect.yieldNow;
+              commands.push(command as { readonly queued?: boolean });
+              const task = newTask(command.type === "delegated_task.request" && !!command.queued);
+              tasks.push(task);
+              return {
+                sequence: 1,
+                storedEvents: [
+                  { event: { type: "subagent.updated", payload: task } },
+                  {
+                    event: {
+                      type: "run.created",
+                      threadId: task.childThreadId,
+                      payload: { id: "run", workspacePreparation: { type: "worktree" } },
+                    },
+                  },
+                ],
+              } as never;
+            }),
+        }),
+        ServerSettings.layerTest({ subagentAccess: "shared", subagentLimit: 2 }),
+        providerRegistryLayer([
+          providerSnapshot({
+            instanceId: codexInstanceId,
+            driver: ProviderDriverKind.make("codex"),
+            model: "gpt-5.4",
+          }),
+        ]),
+        adapterRegistryLayer([codexInstanceId]),
+        Layer.mock(ProjectService.ProjectService)({
+          getById: () =>
+            Effect.succeedSome({
+              id: projectId,
+              title: "parent",
+              workspaceRoot: "/parent",
+            } as never),
+        }),
+        Layer.mock(SecretRequests.SecretRequests)({}),
+        Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+        Layer.mock(ThreadLaunchService.ThreadLaunchService)({
+          prepareRun: (input) => Effect.sync(() => void prepared.push(input.threadId)),
+        }),
+        Layer.mock(GitVcsDriver.GitVcsDriver)({}),
+      );
+      yield* Effect.gen(function* () {
+        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+        const results = yield* Effect.forEach(
+          [1, 2, 3, 4],
+          (index) =>
+            service.delegateTask(scope, {
+              task: "Fix the bug.",
+              mode: "async",
+              clientRequestId: `limit-${index}`,
+            }),
+          { concurrency: "unbounded" },
+        );
+        assert.deepEqual(
+          commands.map(({ queued }) => queued === true),
+          [false, false, true, true],
+        );
+        assert.lengthOf(prepared, 2);
+        const queued = results.filter(({ status }) => status === "queued");
+        assert.lengthOf(queued, 2);
+        assert.include(queued[0]!.next, "Queued");
+      }).pipe(Effect.provide(OrchestratorMcpService.layer.pipe(Layer.provide(dependencies))));
+    }),
+  );
+
   // docs/user/multi-repo-projects.md: each repository starts from the thread's base branch
   // where it has one, so the child's launch has to carry the parent's branch, not only its commit.
   it.live(

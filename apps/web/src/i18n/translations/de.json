@@ -23248,5 +23248,10 @@
   "6611bf0bbdbb6043": "The main agent's folder",
   "c2b3273a01d36ca5": "What a subagent may change",
   "9269dd964434cb4c": "By default each subagent works in its own Git worktree and branch. It can read everything but write only there, and the main agent reviews its work before merging. In a folder without Git, it writes only in that folder. A change applies from the next task.",
-  "4a89c3889b575eb8": "Reset what a subagent may change to default"
+  "4a89c3889b575eb8": "Reset what a subagent may change to default",
+  "da9f94b14e21abcb": [["count"], " queued"],
+  "4c7ed16e35b1c597": "Starts when another subagent finishes",
+  "bf7fe7a88fc1dadb": "Subagents at once",
+  "435ee9a5e4f192e9": "When the main agent hands out more work than this, the rest wait and start by themselves as others finish. Each main thread counts its own subagents.",
+  "2f617f72d9aeb0c1": "Reset subagents at once to default"
 }

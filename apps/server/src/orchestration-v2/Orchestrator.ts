@@ -770,6 +770,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "delegated_task.remote.complete":
     case "delegated_task.remote.start":
     case "delegated_task.remote.stop":
+    case "delegated_task.start":
     case "delegated_task.wake-policy":
     case "delegated_task.completion-delivery.acknowledge":
     case "delegated_task.completion-delivery.dispose":
@@ -10729,6 +10730,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         interactionMode: command.interactionMode,
         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
       };
+      // TCb: a queued task's run stays `preparing` until SubagentQueue releases it.
+      const taskStatus = command.queued === true ? "pending" : "running";
       const task: OrchestrationV2Subagent = {
         id: taskNodeId,
         threadId: command.parentThreadId,
@@ -10746,7 +10749,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         model: command.modelSelection.model,
         modelSelection: command.modelSelection,
         ...(command.completionWake === undefined ? {} : { completionWake: command.completionWake }),
-        status: "running",
+        status: taskStatus,
         result: null,
         startedAt: now,
         completedAt: null,
@@ -10759,7 +10762,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         parentNodeId: command.parentNodeId,
         rootNodeId: parentRun.rootNodeId,
         kind: "subagent",
-        status: "running",
+        status: taskStatus,
         countsForRun: false,
         providerThreadId: null,
         providerTurnId: null,
@@ -10780,7 +10783,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         nativeItemRef: null,
         parentItemId: null,
         ordinal: yield* nextTurnItemOrdinal(parentProjection),
-        status: "running",
+        status: taskStatus,
         title: command.title ?? taskTitle,
         startedAt: now,
         completedAt: null,
@@ -10847,7 +10850,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         attachments: [],
         modelSelection: command.modelSelection,
         dispatchMode:
-          command.workspaceStrategy === undefined
+          command.workspaceStrategy === undefined && command.queued !== true
             ? { type: "start_immediately" }
             : { type: "defer_start", workspaceStrategy: command.workspaceStrategy },
       } satisfies Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>;
@@ -11587,13 +11590,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
   });
 
-  /** Runs a pending remote task: the queued run there that carries it started. */
+  /** Runs a pending task: the queued run that carries it started, here or in a linked environment. */
   const dispatchRemoteDelegatedTaskStart = Effect.fn(
     "orchestrationV2.dispatch.remoteDelegatedTaskStart",
   )(function* (
     command: Extract<
       OrchestrationV2InternalCommand,
-      { readonly type: "delegated_task.remote.start" }
+      { readonly type: "delegated_task.start" | "delegated_task.remote.start" }
     >,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
   ) {
@@ -11613,7 +11616,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       (candidate) =>
         candidate.id === command.taskId &&
         candidate.origin === "app_owned" &&
-        candidate.remoteChild !== undefined &&
+        (candidate.remoteChild !== undefined) ===
+          (command.type === "delegated_task.remote.start") &&
         candidate.status === "pending" &&
         candidate.result === null,
     );
@@ -11621,10 +11625,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Delegated task ${command.taskId} is not a pending remote task of thread ${command.parentThreadId}.`,
+        cause: `Delegated task ${command.taskId} is not a pending ${command.type === "delegated_task.start" ? "local" : "remote"} task of thread ${command.parentThreadId}.`,
       });
     }
     const now = yield* DateTime.now;
+    // A task that waited for its turn counts its time from here.
+    const started = command.type === "delegated_task.start" ? { startedAt: now } : {};
     const emitEvent = emit(events, command);
     yield* emitEvent({
       type: "subagent.updated",
@@ -11633,7 +11639,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       nodeId: task.id,
       driver: task.driver,
       occurredAt: now,
-      payload: { ...task, status: "running", updatedAt: now },
+      payload: { ...task, status: "running", ...started, updatedAt: now },
     });
     const node = parentProjection.nodes.find((candidate) => candidate.id === task.id);
     if (node !== undefined) {
@@ -11658,7 +11664,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
         driver: task.driver,
         occurredAt: now,
-        payload: { ...item, status: "running", updatedAt: now } as OrchestrationV2TurnItem,
+        payload: {
+          ...item,
+          status: "running",
+          ...started,
+          updatedAt: now,
+        } as OrchestrationV2TurnItem,
       });
     }
   });
@@ -17728,6 +17739,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       case "delegated_task.remote.complete":
         yield* dispatchRemoteDelegatedTaskComplete(command, events);
         break;
+      case "delegated_task.start":
       case "delegated_task.remote.start":
         yield* dispatchRemoteDelegatedTaskStart(command, events);
         break;

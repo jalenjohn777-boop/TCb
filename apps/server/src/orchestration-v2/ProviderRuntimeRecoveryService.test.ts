@@ -445,6 +445,99 @@ it.effect(
   },
 );
 
+it.effect.each(["pending", "running"] as const)(
+  "keeps a preparing subagent through a restart only while it is queued: %s",
+  (taskStatus) => {
+    const childId = ThreadId.make("thread_queued_subagent");
+    const parentId = ThreadId.make("thread_queued_subagent_parent");
+    const taskId = NodeId.make("node_queued_subagent");
+    let commits = 0;
+    const child = {
+      thread: {
+        id: childId,
+        archivedAt: null,
+        deletedAt: null,
+        settledOverride: null,
+        snoozedUntil: null,
+        lineage: {
+          parentThreadId: parentId,
+          relationshipToParent: "subagent",
+          rootThreadId: parentId,
+        },
+        forkedFrom: { type: "node", nodeId: taskId },
+      },
+      runtimeRequests: [],
+      providerSessions: [],
+      providerThreads: [],
+      providerTurns: [],
+      runs: [
+        {
+          id: RunId.make("run_queued_subagent"),
+          status: "preparing",
+          startedAt: null,
+          rootNodeId: null,
+          activeAttemptId: null,
+          userMessageId: MessageId.make("message_queued_subagent"),
+          providerInstanceId: ProviderInstanceId.make("codex"),
+        },
+      ],
+      attempts: [],
+      nodes: [],
+      subagents: [],
+      messages: [],
+      turnItems: [],
+    } as unknown as OrchestrationV2ThreadProjection;
+    const layer = ProviderRuntimeRecovery.layer.pipe(
+      Layer.provide(ServerSettings.layerTest()),
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.mock(ProjectionStore.ProjectionStoreV2)({
+            getRecoveryThreadIds: () => Effect.succeed([childId]),
+            getRuntimeRecoveryProjection: () => Effect.succeed(child),
+            getMessagesById: () => Effect.succeed(new Map()),
+            getThreadRecords: (threadId) =>
+              Effect.succeed(
+                threadId === childId
+                  ? child
+                  : ({
+                      subagents: [
+                        {
+                          id: taskId,
+                          origin: "app_owned",
+                          childThreadId: childId,
+                          status: taskStatus,
+                        },
+                      ],
+                    } as unknown as OrchestrationV2ThreadProjection),
+              ),
+          }),
+          Layer.mock(EventSink.EventSinkV2)({
+            commitCommand: () =>
+              Effect.sync(() => {
+                commits++;
+                return { committed: true, cancelledEffectCount: 0 } as never;
+              }),
+          }),
+          IdAllocator.layer,
+          Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({
+            runRecoveryOnce: Effect.succeed(false),
+          }),
+          Layer.mock(EffectOutbox.EffectOutboxV2)({
+            listByCommandId: () => Effect.succeed([]),
+            reconcileAfterProcessLoss: Effect.succeed({ requeued: 0, cancelled: 0 }),
+          }),
+        ),
+      ),
+    );
+    return Effect.gen(function* () {
+      const recovery = yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService;
+      const summary = yield* recovery.reconcile("startup");
+      assert.equal(summary.terminalizedRuns, taskStatus === "pending" ? 0 : 1);
+      assert.equal(commits, taskStatus === "pending" ? 0 : 1);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
 it.effect.each([
   "queued",
   "preparing",

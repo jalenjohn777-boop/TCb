@@ -580,7 +580,7 @@ function SubagentTimelineLink(props: {
         driver={props.driver}
         title={props.title}
         status={status ?? liveStatus}
-        live={isOrchestrationV2WorkActive(liveStatus)}
+        live={isOrchestrationV2WorkActive(liveStatus) && liveStatus !== "pending"}
         statusLabel={statusLabel}
         detail={detail}
         trailing={props.event ? props.event.timestamp : <SubagentElapsed agent={timing} />}
@@ -705,7 +705,8 @@ function SubagentCard(props: {
   // Messaging a finished subagent puts it back to work, which its finished task does not show.
   const child = useThreadShell(props.childRef)?.source;
   const parent = useThreadShell(props.parentRef)?.source;
-  const resumed = child?.activityRunStatus != null && !props.live && !native;
+  const queued = props.status === "pending" && !native;
+  const resumed = child?.activityRunStatus != null && !props.live && !queued && !native;
   const branch = child?.worktreePath === parent?.worktreePath ? null : child?.branch;
   const stop = props.stop ?? (resumed ? { threadId: props.childRef.threadId } : null);
   const status = resumed ? "running" : props.status;
@@ -724,7 +725,8 @@ function SubagentCard(props: {
     expandedEntries.add(expanded ? closedKey : openKey);
     setChosen(!expanded);
   };
-  const summary = [runner.model, expanded ? branch : props.detail].filter(Boolean).join(" · ");
+  const detail = queued ? gt`Starts when another subagent finishes` : props.detail;
+  const summary = [runner.model, expanded ? branch : detail].filter(Boolean).join(" · ");
   return (
     <div
       data-v2-item-type="subagent"

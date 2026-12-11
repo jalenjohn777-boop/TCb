@@ -81,6 +81,8 @@ export const ProviderAdapterV2RuntimePolicy = Schema.Struct({
       protectedRoot: Schema.NullOr(Schema.String),
     }),
   ),
+  /** TCb: how many of its own built-in subagents the agent may run at once. */
+  subagentLimit: Schema.optional(Schema.Int),
 });
 export type ProviderAdapterV2RuntimePolicy = typeof ProviderAdapterV2RuntimePolicy.Type;
 

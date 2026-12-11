@@ -1468,6 +1468,10 @@ export type SubagentDelegationMode = typeof SubagentDelegationMode.Type;
 export const SubagentAccess = Schema.Literals(["worktree", "ask", "shared"]);
 export type SubagentAccess = typeof SubagentAccess.Type;
 
+/** TCb: how many subagents one main agent runs at once; more wait for one of them to finish. */
+export const SubagentLimit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }));
+export const DEFAULT_SUBAGENT_LIMIT = 3;
+
 /** TCb: the model and options a provider uses as a subagent when the main agent names none. */
 export const SubagentModelDefault = Schema.Struct({
   model: TrimmedNonEmptyString,
@@ -1678,6 +1682,9 @@ export const ServerSettings = Schema.Struct({
   ),
   subagentAccess: SubagentAccess.pipe(
     Schema.withDecodingDefault(Effect.succeed("worktree" as const)),
+  ),
+  subagentLimit: SubagentLimit.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_SUBAGENT_LIMIT)),
   ),
   subagentModels: Schema.Record(ProviderInstanceId, SubagentModelDefault).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
@@ -2350,6 +2357,7 @@ export const ServerSettingsPatch = Schema.Struct({
   networkProxyBypass: Schema.optionalKey(TrimmedString),
   subagentDelegationMode: Schema.optionalKey(SubagentDelegationMode),
   subagentAccess: Schema.optionalKey(SubagentAccess),
+  subagentLimit: Schema.optionalKey(SubagentLimit),
   // Merge per provider; null removes an entry.
   subagentModels: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, Schema.NullOr(SubagentModelDefault)),

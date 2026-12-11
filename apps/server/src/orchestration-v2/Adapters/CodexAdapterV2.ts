@@ -1821,6 +1821,7 @@ function codexThreadRuntimeParams(input: {
             ),
           }),
       ...codexConfinedGitEnvironment(input.runtimePolicy?.confinement),
+      ...codexSubagentLimit(input.runtimePolicy?.subagentLimit),
       ...(t3Server === undefined
         ? {}
         : {
@@ -1876,6 +1877,16 @@ function codexConfinedGitEnvironment(
       value,
     ]),
   );
+}
+
+/** TCb: the second key is for the models on Codex's newer subagents, and counts the main agent. */
+function codexSubagentLimit(limit: number | undefined): Record<string, number> {
+  return limit === undefined
+    ? {}
+    : {
+        "agents.max_threads": limit,
+        "features.multi_agent_v2.max_concurrent_threads_per_session": limit + 1,
+      };
 }
 
 /** The user's MCP servers as `mcp_servers.<name>` keys, which leave other servers alone. */
