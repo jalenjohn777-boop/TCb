@@ -1,5 +1,6 @@
 import {
   DEFAULT_SERVER_SETTINGS,
+  SubagentAccess,
   SubagentDelegationMode,
   type EnvironmentId,
 } from "@t3tools/contracts";
@@ -22,6 +23,12 @@ import {
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 
+const ACCESS = {
+  worktree: msg("Only its own worktree"),
+  ask: msg("Ask before each action"),
+  shared: msg("The main agent's folder"),
+} satisfies Record<SubagentAccess, string>;
+
 const MODES = {
   auto: msg("When I name one, or the main agent decides"),
   named: msg("Only when I name one"),
@@ -35,6 +42,7 @@ export function SubagentsSettings() {
   const updateSettings = useUpdateScopedSettings();
   const canWrite = useScopedSettingsWriteAllowed();
   const modeMixed = useScopedSettingsMixed(["subagentDelegationMode"]);
+  const accessMixed = useScopedSettingsMixed(["subagentAccess"]);
   const { targets } = useSettingsScope();
   const { environments } = useEnvironments();
   const environmentIds = [...new Set(targets.map((target) => target.environmentId))];
@@ -87,6 +95,50 @@ export function SubagentsSettings() {
                 {SubagentDelegationMode.literals.map((mode) => (
                   <SelectItem key={mode} value={mode}>
                     {m(MODES[mode])}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["subagentAccess"]}
+          title={gt`What a subagent may change`}
+          description={gt`By default each subagent works in its own Git worktree and branch. It can read everything but write only there, and the main agent reviews its work before merging. In a folder without Git, it writes only in that folder. A change applies from the next task.`}
+          resetAction={
+            accessMixed || settings.subagentAccess !== DEFAULT_SERVER_SETTINGS.subagentAccess ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset what a subagent may change to default`}
+                onClick={() =>
+                  updateSettings({ subagentAccess: DEFAULT_SERVER_SETTINGS.subagentAccess })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={accessMixed ? null : settings.subagentAccess}
+              disabled={!canWrite}
+              onValueChange={(value) => {
+                if (SubagentAccess.literals.includes(value as SubagentAccess)) {
+                  updateSettings({ subagentAccess: value as SubagentAccess });
+                }
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={gt`What a subagent may change`}>
+                <SelectValue>
+                  {(value: SubagentAccess | null) =>
+                    value === null
+                      ? gt({ context: "values differ across targets" })`Mixed`
+                      : m(ACCESS[value])
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {SubagentAccess.literals.map((access) => (
+                  <SelectItem key={access} value={access}>
+                    {m(ACCESS[access])}
                   </SelectItem>
                 ))}
               </SelectPopup>

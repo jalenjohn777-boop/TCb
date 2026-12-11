@@ -167,6 +167,25 @@ const layerTaskFolderPolicy = layerWithPolicy(
 ).pipe(Layer.provideMerge(layerTaskFolderStore));
 
 it.layer(layerTest)("RuntimePolicyV2", (it) => {
+  it.effect("keeps a delegated subagent's changes in its own worktree", () =>
+    Effect.gen(function* () {
+      const policy = yield* RuntimePolicy.RuntimePolicyV2;
+      const now = yield* DateTime.now;
+      const resolve = (relationshipToParent: "subagent" | null, runtimeMode: RuntimeMode) => {
+        const thread = makeThread({ now, worktreePath: "/worktrees/child", runtimeMode });
+        return policy.resolve({
+          thread: { ...thread, lineage: { ...thread.lineage, relationshipToParent } },
+          modelSelection,
+        });
+      };
+      assert.deepEqual((yield* resolve("subagent", "full-access")).confinement?.roots, [
+        "/worktrees/child",
+      ]);
+      assert.isUndefined((yield* resolve(null, "full-access")).confinement);
+      assert.isUndefined((yield* resolve("subagent", "approval-required")).confinement);
+    }),
+  );
+
   it.effect("runs a mode the provider does not offer in Supervised", () =>
     Effect.gen(function* () {
       const policy = yield* RuntimePolicy.RuntimePolicyV2;

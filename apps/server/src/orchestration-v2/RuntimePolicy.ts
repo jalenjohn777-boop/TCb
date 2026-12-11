@@ -142,7 +142,7 @@ export const layerFromProjectStore: Layer.Layer<
     const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
     const providerInstances = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
     // The same ceiling the orchestrator enforces, fixed for the server's life.
-    const { managedPolicy } = yield* ServerSettings.ServerSettingsService;
+    const { managedPolicy, getSettings } = yield* ServerSettings.ServerSettingsService;
     const maxRuntimeMode = managedPolicy?.limits?.maxRuntimeMode;
     return RuntimePolicyV2.of({
       resolve: Effect.fn("RuntimePolicyV2.resolve")(function* (input) {
@@ -190,10 +190,34 @@ export const layerFromProjectStore: Layer.Layer<
               ),
             ),
           );
+        const runtimeMode = providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes);
+        // TCb: a delegated subagent has full access only in its own worktree.
+        const confined =
+          runtimeMode === "full-access" &&
+          input.thread.lineage.relationshipToParent === "subagent" &&
+          (yield* getSettings.pipe(
+            Effect.map((settings) => settings.subagentAccess !== "shared"),
+            Effect.orElseSucceed(() => true),
+          ));
+        const projectRoot =
+          confined && input.thread.worktreePath !== null
+            ? yield* projects.get(input.thread.projectId).pipe(
+                Effect.map(Option.map((project) => project.workspaceRoot)),
+                Effect.orElseSucceed(() => Option.none<string>()),
+              )
+            : Option.none<string>();
         return ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({
-          runtimeMode: providerRuntimeMode(input.thread.runtimeMode, supportedRuntimeModes),
+          runtimeMode,
           interactionMode: input.thread.interactionMode,
           cwd,
+          ...(confined
+            ? {
+                confinement: {
+                  roots: [cwd, ...(workspace?.extraRoots ?? [])],
+                  protectedRoot: Option.getOrNull(projectRoot),
+                },
+              }
+            : {}),
           ...(maxRuntimeMode === undefined ? {} : { maxRuntimeMode }),
           ...(workspace === undefined || workspace.folders.length === 0 ? {} : { workspace }),
         });

@@ -148,6 +148,10 @@ export const providerOptionDescriptors = (
 ): ReadonlyArray<ProviderOptionDescriptor> =>
   provider?.models.flatMap((model) => model.capabilities?.optionDescriptors ?? []) ?? [];
 
+/** TCb: what a child in its own worktree is told after its task. */
+export const SUBAGENT_WORKTREE_NOTE =
+  "You work in your own Git worktree on your own branch. You can read anything, but write only in the worktree. Leave your changes uncommitted, do not push, and leave other branches and checkouts alone: the agent that started you reviews and merges your work.";
+
 /** The task as its child receives it, with the role the caller asked for. */
 export function taskPrompt(input: OrchestratorMcpDelegateTaskInput): string {
   return input.role === undefined || input.role === "general"

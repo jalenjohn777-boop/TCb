@@ -155,6 +155,10 @@
       "types": "./src/server/snapshotSettings.ts",
       "import": "./src/server/snapshotSettings.ts"
     },
+    "./server/subagentConfinement": {
+      "types": "./src/server/subagentConfinement.ts",
+      "import": "./src/server/subagentConfinement.ts"
+    },
     "./server/subagentInstructions": {
       "types": "./src/server/subagentInstructions.ts",
       "import": "./src/server/subagentInstructions.ts"

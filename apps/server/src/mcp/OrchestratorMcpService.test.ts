@@ -207,7 +207,7 @@ describe("OrchestratorMcpService", () => {
               ),
             ),
         }),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
@@ -331,7 +331,7 @@ describe("OrchestratorMcpService", () => {
               : Effect.succeed(awaitsRestart),
           dispatch: () => Ref.update(dispatched, (count) => count + 1).pipe(Effect.as({} as never)),
         }),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
@@ -487,7 +487,7 @@ describe("OrchestratorMcpService", () => {
           delegatedTaskResultPending: () => Effect.succeed(false),
           dispatch: () => Effect.succeed({} as never),
         }),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
@@ -607,7 +607,7 @@ describe("OrchestratorMcpService", () => {
             }),
           dispatch: () => Effect.succeed({} as never),
         }),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
@@ -740,7 +740,7 @@ describe("OrchestratorMcpService", () => {
                 Effect.as({} as never),
               ),
           }),
-          ServerSettings.layerTest(),
+          ServerSettings.layerTest({ subagentAccess: "shared" }),
           Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
           Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
             list: () => Effect.succeed([]),
@@ -844,7 +844,7 @@ describe("OrchestratorMcpService", () => {
               Effect.andThen(Ref.update(dispatched, (commands) => [...commands, command])),
             ),
         }),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
@@ -938,7 +938,7 @@ describe("OrchestratorMcpService", () => {
               Effect.andThen(Ref.update(dispatched, (commands) => [...commands, command])),
             ),
         }),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
@@ -1129,7 +1129,7 @@ describe("OrchestratorMcpService", () => {
               yield* Ref.set(stoppedBelow, true);
             }),
         }),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
@@ -1409,7 +1409,7 @@ describe("OrchestratorMcpService provider resolution", () => {
               storedEvents: [{ event: { type: "subagent.updated", payload: task() } }],
             } as never),
         }),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
         providerRegistryLayer([
           providerSnapshot({
             instanceId: codexInstanceId,
@@ -1538,7 +1538,7 @@ describe("OrchestratorMcpService provider resolution", () => {
               } as never),
             ),
         }),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
         providerRegistryLayer([
           providerSnapshot({
             instanceId: codexInstanceId,
@@ -1598,7 +1598,7 @@ describe("OrchestratorMcpService provider resolution", () => {
               );
             },
           }),
-          ServerSettings.layerTest(),
+          ServerSettings.layerTest({ subagentAccess: "shared" }),
           providerRegistryLayer([]),
           adapterRegistryLayer([]),
           Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
@@ -1664,7 +1664,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             ).pipe(Effect.as({} as never));
           },
         }),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
         providerRegistryLayer([]),
         adapterRegistryLayer([]),
         Layer.mock(ProjectService.ProjectService)({}),
@@ -1765,6 +1765,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             getThreadRecords: () => Effect.succeed(parentProjection([])),
           }),
           ServerSettings.layerTest({
+            subagentAccess: "shared",
             providerInstances: {
               [ProviderInstanceId.make("pi")]: {
                 driver: ProviderDriverKind.make("pi"),
@@ -1972,6 +1973,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                     ),
                 }),
                 ServerSettings.layerTest({
+                  subagentAccess: "shared",
                   favorites: [
                     { provider: codexInstanceId, model: "gpt-4" },
                     { provider: opencodeInstanceId, model: "oc/m10" },
@@ -2128,7 +2130,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                 } as never;
               }),
           }),
-          ServerSettings.layerTest(),
+          ServerSettings.layerTest({ subagentAccess: "shared" }),
           Layer.mock(ProviderRegistry.ProviderRegistry)({
             getProviders: Effect.succeed([
               provider(availability === "already advertised" ? model : "muse-spark-1.3"),
@@ -2222,7 +2224,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                 } as never;
               }),
           }),
-          ServerSettings.layerTest(),
+          ServerSettings.layerTest({ subagentAccess: "shared" }),
           providerRegistryLayer([
             providerSnapshot({
               instanceId: codexInstanceId,
@@ -2282,6 +2284,118 @@ describe("OrchestratorMcpService provider resolution", () => {
       }),
   );
 
+  it.effect.each([
+    ["worktree", "git", "full-access"],
+    ["worktree", "empty git", "full-access"],
+    ["worktree", "plain", "full-access"],
+    ["ask", "git", "approval-required"],
+    ["shared", "git", "full-access"],
+  ] as const)(
+    "gives a subagent the workspace the %s setting calls for in a %s folder",
+    ([subagentAccess, folder, runtimeMode]) =>
+      Effect.gen(function* () {
+        const workspaceRoot = "/projects/parent";
+        const commands: Array<unknown> = [];
+        const task = {
+          id: taskId,
+          threadId: parentThreadId,
+          runId: parentRunId,
+          parentNodeId,
+          origin: "app_owned",
+          driver: ProviderDriverKind.make("codex"),
+          providerInstanceId: codexInstanceId,
+          childThreadId,
+          model: "gpt-5.4",
+          status: "running",
+          result: null,
+        };
+        const notARepository = (cwd: string) =>
+          new GitCommandError({
+            operation: "GitVcsDriver.resolveCommit",
+            command: "git rev-parse --verify HEAD^{commit}",
+            cwd,
+            detail: "fatal: not a git repository (or any of the parent directories): .git",
+          });
+        const dependencies = Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          Layer.mock(ThreadManagementService.ThreadManagementService)({
+            hasReceipt: () => Effect.succeed(false),
+            assertProviderInstanceEnabled: () => Effect.void,
+            isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+            getThreadRecords: (threadId) => {
+              const parent = parentProjection(commands.length > 0 ? [task] : []);
+              return Effect.succeed(
+                threadId === parentThreadId
+                  ? ({
+                      ...parent,
+                      thread: { ...parent.thread, worktreePath: null, branch: null },
+                    } as OrchestrationV2ThreadProjection)
+                  : childProjection,
+              );
+            },
+            dispatch: (command) =>
+              Effect.sync(() => {
+                commands.push(command);
+                return {
+                  sequence: 1,
+                  storedEvents: [{ event: { type: "subagent.updated", payload: task } }],
+                } as never;
+              }),
+          }),
+          ServerSettings.layerTest({ subagentAccess }),
+          providerRegistryLayer([
+            providerSnapshot({
+              instanceId: codexInstanceId,
+              driver: ProviderDriverKind.make("codex"),
+              model: "gpt-5.4",
+            }),
+          ]),
+          adapterRegistryLayer([codexInstanceId]),
+          Layer.mock(ProjectService.ProjectService)({
+            getById: () =>
+              Effect.succeedSome({ id: projectId, title: "parent", workspaceRoot } as never),
+          }),
+          Layer.mock(SecretRequests.SecretRequests)({}),
+          Layer.mock(RemoteDelegation.RemoteDelegation)({}),
+          Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
+          Layer.mock(ThreadLaunchService.ThreadLaunchService)({
+            isNonGitProject: () => Effect.succeed(folder === "plain"),
+            childWorktreeRepositories: () => Effect.undefined,
+            resolveClientWorkspaceStrategy: ({ workspaceStrategy }) =>
+              Effect.succeed(
+                folder === "plain" || workspaceStrategy === undefined
+                  ? { type: "root" }
+                  : workspaceStrategy,
+              ),
+          }),
+          Layer.mock(GitVcsDriver.GitVcsDriver)({
+            resolveCommit: ({ cwd }) =>
+              folder === "git"
+                ? Effect.succeed({ commitSha: "abc123" })
+                : Effect.fail(notARepository(cwd)),
+          }),
+        );
+        yield* Effect.gen(function* () {
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          yield* service.delegateTask(scope, {
+            task: "Fix the bug.",
+            mode: "async",
+            clientRequestId: `access-${subagentAccess}-${folder}`,
+          });
+          const command = commands[0] as {
+            readonly workspaceStrategy?: { readonly type: string };
+            readonly runtimeMode: string;
+            readonly task: string;
+          };
+          const worktree = folder === "git" && subagentAccess !== "shared";
+          assert.equal(command.workspaceStrategy?.type, worktree ? "worktree" : undefined);
+          assert.equal(command.runtimeMode, runtimeMode);
+          assert.equal(command.task.includes("your own Git worktree"), worktree);
+        }).pipe(Effect.provide(OrchestratorMcpService.layer.pipe(Layer.provide(dependencies))));
+      }),
+  );
+
   // docs/user/multi-repo-projects.md: each repository starts from the thread's base branch
   // where it has one, so the child's launch has to carry the parent's branch, not only its commit.
   it.live(
@@ -2338,7 +2452,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                 } as never;
               }),
           }),
-          ServerSettings.layerTest(),
+          ServerSettings.layerTest({ subagentAccess: "shared" }),
           providerRegistryLayer([
             providerSnapshot({
               instanceId: codexInstanceId,
@@ -2475,7 +2589,7 @@ describe("OrchestratorMcpService provider resolution", () => {
         Layer.mock(SecretRequests.SecretRequests)({}),
         Layer.mock(RemoteDelegation.RemoteDelegation)({}),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
       );
 
       yield* Effect.gen(function* () {
@@ -2576,7 +2690,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           Layer.mock(SecretRequests.SecretRequests)({}),
           Layer.mock(RemoteDelegation.RemoteDelegation)({}),
           Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-          ServerSettings.layerTest(),
+          ServerSettings.layerTest({ subagentAccess: "shared" }),
         );
         const layerService = OrchestratorMcpService.layer.pipe(
           Layer.provide(
@@ -2635,6 +2749,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           { databaseLayer: layerDatabase, runEffectWorker: false },
         );
         const layerSettings = ServerSettings.layerTest({
+          subagentAccess: "shared",
           providerInstances: {
             [codexInstanceId]: { driver: "codex", enabled: true },
             [altInstanceId]: { driver: "codex", enabled: true },
@@ -2868,6 +2983,7 @@ describe("OrchestratorMcpService provider resolution", () => {
           { databaseLayer: layerDatabase, runEffectWorker: false },
         );
         const layerSettings = ServerSettings.layerTest({
+          subagentAccess: "shared",
           providerInstances: { [codexInstanceId]: { driver: "codex", enabled: true } },
         });
         const layerThreads = ThreadManagementService.layer.pipe(
@@ -3137,7 +3253,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                   } as never),
                 ),
             }),
-            ServerSettings.layerTest(),
+            ServerSettings.layerTest({ subagentAccess: "shared" }),
             providerRegistryLayer([
               providerSnapshot({
                 instanceId: codexInstanceId,
@@ -3329,7 +3445,7 @@ describe("OrchestratorMcpService provider resolution", () => {
               getThreadShell: (threadId) =>
                 Effect.succeed(threadId === boundThreadId ? boundThread : null),
             }),
-            ServerSettings.layerTest(),
+            ServerSettings.layerTest({ subagentAccess: "shared" }),
             Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
             Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
               list: () => Effect.succeed([]),
@@ -3835,6 +3951,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                 }),
             }),
             ServerSettings.layerTest({
+              subagentAccess: "shared",
               subagentModels: "subagentModels" in testCase ? testCase.subagentModels : {},
             }),
             providerRegistryLayer([
@@ -3984,7 +4101,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                 } as never;
               }),
           }),
-          ServerSettings.layerTest(),
+          ServerSettings.layerTest({ subagentAccess: "shared" }),
           providerRegistryLayer([
             {
               ...providerSnapshot({
@@ -4096,7 +4213,7 @@ describe("OrchestratorMcpService thread lookup", () => {
             sendToThread: () => Ref.update(sent, (count) => count + 1).pipe(Effect.as({} as never)),
             ...overrides,
           }),
-          ServerSettings.layerTest(),
+          ServerSettings.layerTest({ subagentAccess: "shared" }),
           Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
           Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
             list: () => Effect.succeed([]),
@@ -4221,7 +4338,7 @@ describe("OrchestratorMcpService thread list", () => {
             } as never);
           },
         }),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ subagentAccess: "shared" }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
         Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
           list: () => Effect.succeed([]),
@@ -4434,7 +4551,7 @@ describe("OrchestratorMcpService thread stop", () => {
             NodeServices.layer,
             NodeCrypto.layer,
             layerAdapters,
-            ServerSettings.layerTest(),
+            ServerSettings.layerTest({ subagentAccess: "shared" }),
             Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
             Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
             Layer.mock(SecretRequests.SecretRequests)({}),

@@ -18,6 +18,12 @@ describe("buildSubagentInstructions", () => {
     assert.include(named, "Never delegate on your own initiative");
   });
 
+  it("explains worktrees unless subagents share the main agent's checkout", () => {
+    const shared = { ...DEFAULT_SERVER_SETTINGS, subagentAccess: "shared" as const };
+    assert.include(buildSubagentInstructions(DEFAULT_SERVER_SETTINGS, codex), "worktreePath");
+    assert.notInclude(buildSubagentInstructions(shared, codex), "worktreePath");
+  });
+
   it("sends subagents on the main agent's own provider through delegate_task once it has a default", () => {
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,

@@ -371,6 +371,34 @@ describe("ClaudeAdapterV2 runtime query policy", () => {
     assert.equal(nonblocking({ MCP_CONNECTION_NONBLOCKING: "1" }, true), "1");
   });
 
+  it("denies a confined subagent's changes outside its own worktree", async () => {
+    const hook = ClaudeAdapterV2.claudeConfinementHook(
+      { roots: ["/worktrees/child"], protectedRoot: "/project" },
+      "/worktrees/child",
+    );
+    const denied = async (tool_name: string, tool_input: object) =>
+      JSON.stringify(
+        await hook(
+          {
+            hook_event_name: "PreToolUse",
+            tool_name,
+            tool_input,
+            tool_use_id: "tool",
+            session_id: "session",
+            transcript_path: "",
+            cwd: "/worktrees/child",
+          },
+          "tool",
+          { signal: new AbortController().signal },
+        ),
+      ).includes('"deny"');
+    assert.isFalse(await denied("Write", { file_path: "/worktrees/child/a.ts" }));
+    assert.isTrue(await denied("Edit", { file_path: "/project/a.ts" }));
+    assert.isFalse(await denied("Read", { file_path: "/project/a.ts" }));
+    assert.isFalse(await denied("Bash", { command: "git status" }));
+    assert.isTrue(await denied("Bash", { command: "git push" }));
+  });
+
   it("maps canonical read-only never policy to Claude dontAsk with read-only tools", () => {
     const queryPolicy = ClaudeAdapterV2.claudeRuntimeQueryPolicyForRuntimePolicy(
       ProviderAdapter.ProviderAdapterV2RuntimePolicy.make({

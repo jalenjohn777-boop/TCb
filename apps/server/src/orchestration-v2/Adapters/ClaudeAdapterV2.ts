@@ -257,6 +257,12 @@ import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/sel
 import { providerMessageTextWithAttachmentPaths } from "@t3tools/provider-core/server/attachmentPrompt";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import {
+  refusedSubagentCommand,
+  subagentMayWrite,
+  subagentRefusal,
+  type SubagentConfinement,
+} from "@t3tools/provider-core/server/subagentConfinement";
+import {
   ProviderAdapterDriverCreateError,
   type ProviderAdapterDriverCreateInput,
 } from "@t3tools/provider-core/server/adapterDriver";
@@ -2681,6 +2687,45 @@ Text you write before a tool call may reach the user only as a one-line summary.
 `;
 
 // Native subagents start from their task, not this session's system prompt.
+/** TCb: keeps a delegated subagent's changes in its own worktree, even with permissions bypassed. */
+export function claudeConfinementHook(
+  confinement: SubagentConfinement,
+  cwd: string | null,
+): HookCallback {
+  return (hook) => {
+    if (hook.hook_event_name !== "PreToolUse") return Promise.resolve({});
+    const input =
+      typeof hook.tool_input === "object" && hook.tool_input !== null ? hook.tool_input : {};
+    const text = (key: string) => {
+      const value: unknown = Reflect.get(input, key);
+      return typeof value === "string" ? value : undefined;
+    };
+    const path = ["Edit", "MultiEdit", "Write", "NotebookEdit"].includes(hook.tool_name)
+      ? (text("file_path") ?? text("notebook_path"))
+      : undefined;
+    const command = ["Bash", "PowerShell", "Monitor"].includes(hook.tool_name)
+      ? text("command")
+      : undefined;
+    const reason =
+      path !== undefined && !subagentMayWrite(confinement, path, cwd ?? undefined)
+        ? `${path} is outside your own worktree.`
+        : command === undefined
+          ? undefined
+          : refusedSubagentCommand(confinement, command);
+    return Promise.resolve(
+      reason === undefined
+        ? {}
+        : {
+            hookSpecificOutput: {
+              hookEventName: "PreToolUse" as const,
+              permissionDecision: "deny" as const,
+              permissionDecisionReason: subagentRefusal(confinement, reason),
+            },
+          },
+    );
+  };
+}
+
 const subagentDeviceInstructions: HookCallback = () =>
   Promise.resolve({
     hookSpecificOutput: {
@@ -2717,6 +2762,7 @@ export function makeClaudeQueryOptions(input: {
   readonly onUserDialog?: ClaudeQueryOptions["onUserDialog"];
   readonly onElicitation?: ClaudeQueryOptions["onElicitation"];
   readonly onStop?: HookCallback;
+  readonly onPreToolUse?: HookCallback;
   readonly supportedDialogKinds?: ClaudeQueryOptions["supportedDialogKinds"];
   readonly allowDangerouslySkipPermissions?: boolean;
   readonly appendSystemPromptFileText?: string;
@@ -2886,9 +2932,12 @@ export function makeClaudeQueryOptions(input: {
         ...launchAppendSystemPrompt,
       ].join("\n\n"),
     },
-    ...(deviceInstructions || input.onStop !== undefined
+    ...(deviceInstructions || input.onStop !== undefined || input.onPreToolUse !== undefined
       ? {
           hooks: {
+            ...(input.onPreToolUse === undefined
+              ? {}
+              : { PreToolUse: [{ hooks: [input.onPreToolUse] }] }),
             ...(deviceInstructions
               ? { SubagentStart: [{ hooks: [subagentDeviceInstructions] }] }
               : {}),
@@ -15040,6 +15089,14 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
             onUserDialog,
             onElicitation,
             onStop,
+            ...(turnInput.runtimePolicy.confinement === undefined
+              ? {}
+              : {
+                  onPreToolUse: claudeConfinementHook(
+                    turnInput.runtimePolicy.confinement,
+                    turnInput.runtimePolicy.cwd,
+                  ),
+                }),
             supportedDialogKinds: ["resume_return"],
             ...(appendSystemPromptFileText === undefined ? {} : { appendSystemPromptFileText }),
             ...(toolSearchOverride === undefined ? {} : { toolSearchOverride }),

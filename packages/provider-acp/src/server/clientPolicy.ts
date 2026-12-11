@@ -1,5 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import type { RuntimeMode } from "@t3tools/contracts";
+import {
+  refusedSubagentCommand,
+  subagentMayWrite,
+  type SubagentConfinement,
+} from "@t3tools/provider-core/server/subagentConfinement";
 import type * as EffectAcpSchema from "effect-acp/compat";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -10,6 +15,7 @@ export interface AcpRuntimePolicy {
   readonly approvalPolicy?: unknown;
   readonly sandboxPolicy?: unknown;
   readonly workspace?: { readonly extraRoots: ReadonlyArray<string> } | undefined;
+  readonly confinement?: SubagentConfinement | undefined;
 }
 
 export type AcpPermissionDisposition = "allow" | "ask" | "deny";
@@ -306,10 +312,29 @@ function isAcpMutationKind(toolKind: string): boolean {
   return toolKind === "edit" || toolKind === "delete" || toolKind === "move";
 }
 
+/** TCb: whether a subagent's action reaches past the folders it may write in. */
+function acpLeavesConfinement(
+  { confinement, cwd }: AcpRuntimePolicy,
+  toolCall: EffectAcpSchema.RequestPermissionRequest["toolCall"],
+): boolean {
+  if (confinement === undefined) return false;
+  if (isAcpMutationKind(toolCall.kind ?? "other")) {
+    const paths = acpChangedPathsOfToolCall(toolCall);
+    return (
+      paths === "unknown" ||
+      paths.some((path) => !subagentMayWrite(confinement, path, cwd ?? undefined))
+    );
+  }
+  const input = unknownRecord(toolCall.rawInput);
+  const command = input?.CommandLine ?? input?.command;
+  return typeof command === "string" && refusedSubagentCommand(confinement, command) !== undefined;
+}
+
 export function acpPermissionDisposition(
   runtimePolicy: AcpRuntimePolicy,
   request: EffectAcpSchema.RequestPermissionRequest,
 ): AcpPermissionDisposition {
+  if (acpLeavesConfinement(runtimePolicy, request.toolCall)) return "deny";
   return acpOperationDisposition(runtimePolicy, {
     kind: request.toolCall.kind,
     changedPaths: acpChangedPathsOfToolCall(request.toolCall),

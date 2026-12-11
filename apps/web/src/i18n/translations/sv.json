@@ -23016,5 +23016,11 @@
   "73981b28462a7fe2": ["Pass this on to your subagent \"", ["title"], "\": ", ["message"]],
   "a3104fb44a351af7": "Could not message subagent",
   "7b397af7e7017c61": "Message this subagent",
-  "45ff127c73b48845": ["Ask ", ["agent"], " to pass a message to this subagent"]
+  "45ff127c73b48845": ["Ask ", ["agent"], " to pass a message to this subagent"],
+  "e5000caa9ec411ae": "Only its own worktree",
+  "b8bd242432f1f7e1": "Ask before each action",
+  "6611bf0bbdbb6043": "The main agent's folder",
+  "c2b3273a01d36ca5": "What a subagent may change",
+  "9269dd964434cb4c": "By default each subagent works in its own Git worktree and branch. It can read everything but write only there, and the main agent reviews its work before merging. In a folder without Git, it writes only in that folder. A change applies from the next task.",
+  "4a89c3889b575eb8": "Reset what a subagent may change to default"
 }

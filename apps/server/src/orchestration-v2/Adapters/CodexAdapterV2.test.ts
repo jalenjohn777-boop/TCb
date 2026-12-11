@@ -188,6 +188,27 @@ describe("CodexAdapterV2 runtime policy", () => {
       }),
   );
 
+  it.effect("sandboxes a confined subagent to its own worktree without asking", () =>
+    Effect.gen(function* () {
+      const params = yield* CodexAdapterV2.buildCodexTurnStartParams({
+        nativeThreadId: "native-confined",
+        codexInput: [{ type: "text", text: "test" }],
+        runtimePolicy: {
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          cwd: "/worktrees/child",
+          confinement: { roots: ["/worktrees/child"], protectedRoot: "/project" },
+        },
+        modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "gpt-5.4" },
+      });
+      assert.deepInclude(params.sandboxPolicy, {
+        type: "workspaceWrite",
+        networkAccess: true,
+        writableRoots: ["/worktrees/child"],
+      });
+    }),
+  );
+
   it.effect("derives concrete Codex turn policies from every T3 runtime mode", () =>
     Effect.gen(function* () {
       const build = (

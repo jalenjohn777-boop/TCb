@@ -703,11 +703,13 @@ function SubagentCard(props: {
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const native = props.origin === "provider_native";
   // Messaging a finished subagent puts it back to work, which its finished task does not show.
-  const resumed =
-    useThreadShell(props.childRef)?.source.activityRunStatus != null && !props.live && !native;
+  const child = useThreadShell(props.childRef)?.source;
+  const parent = useThreadShell(props.parentRef)?.source;
+  const resumed = child?.activityRunStatus != null && !props.live && !native;
+  const branch = child?.worktreePath === parent?.worktreePath ? null : child?.branch;
   const stop = props.stop ?? (resumed ? { threadId: props.childRef.threadId } : null);
   const status = resumed ? "running" : props.status;
-  const parentKind = sideThreadKindOf(useThreadShell(props.parentRef)?.source);
+  const parentKind = sideThreadKindOf(parent);
   // Virtualized rows unmount, so the list remembers what the reader chose.
   const { expandedEntries } = ctx.workGroupViewState;
   const openKey = `subagent-open:${props.subagentId}`;
@@ -722,7 +724,7 @@ function SubagentCard(props: {
     expandedEntries.add(expanded ? closedKey : openKey);
     setChosen(!expanded);
   };
-  const summary = [runner.model, expanded ? null : props.detail].filter(Boolean).join(" · ");
+  const summary = [runner.model, expanded ? branch : props.detail].filter(Boolean).join(" · ");
   return (
     <div
       data-v2-item-type="subagent"

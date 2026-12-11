@@ -1461,6 +1461,13 @@ export type NetworkProxyMode = typeof NetworkProxyMode.Type;
 export const SubagentDelegationMode = Schema.Literals(["auto", "named"]);
 export type SubagentDelegationMode = typeof SubagentDelegationMode.Type;
 
+/**
+ * TCb: where delegated subagents work. `worktree` gives each its own worktree, the only place it
+ * writes; `ask` also asks the user before each action; `shared` uses the main agent's checkout.
+ */
+export const SubagentAccess = Schema.Literals(["worktree", "ask", "shared"]);
+export type SubagentAccess = typeof SubagentAccess.Type;
+
 /** TCb: the model and options a provider uses as a subagent when the main agent names none. */
 export const SubagentModelDefault = Schema.Struct({
   model: TrimmedNonEmptyString,
@@ -1668,6 +1675,9 @@ export const ServerSettings = Schema.Struct({
   networkProxyBypass: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   subagentDelegationMode: SubagentDelegationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("auto" as const)),
+  ),
+  subagentAccess: SubagentAccess.pipe(
+    Schema.withDecodingDefault(Effect.succeed("worktree" as const)),
   ),
   subagentModels: Schema.Record(ProviderInstanceId, SubagentModelDefault).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
@@ -2339,6 +2349,7 @@ export const ServerSettingsPatch = Schema.Struct({
   networkProxyUrl: Schema.optionalKey(TrimmedString),
   networkProxyBypass: Schema.optionalKey(TrimmedString),
   subagentDelegationMode: Schema.optionalKey(SubagentDelegationMode),
+  subagentAccess: Schema.optionalKey(SubagentAccess),
   // Merge per provider; null removes an entry.
   subagentModels: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, Schema.NullOr(SubagentModelDefault)),

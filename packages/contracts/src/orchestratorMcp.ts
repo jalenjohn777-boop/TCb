@@ -186,7 +186,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
   isolation: Schema.optional(
     Schema.Literals(["shared", "worktree"]).annotate({
       description:
-        "'shared' (default): parent checkout. 'worktree': new prepared checkout from the parent commit, for a separate checkout or PR per child. Uncommitted edits stay out.",
+        "Omit: the user's setting decides, normally 'worktree'. 'worktree': new prepared checkout from the parent commit. Uncommitted edits stay out. 'shared': parent checkout, only where the user allows it.",
     }),
   ),
   mode: Schema.optional(
@@ -230,6 +230,9 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
     Schema.Struct({ environmentId: EnvironmentId, threadId: ThreadId, label: Schema.String }),
   ),
   link: Schema.optional(Schema.String),
+  /** TCb: the child's own checkout, once it is ready. */
+  worktreePath: Schema.optional(Schema.String),
+  branch: Schema.optional(Schema.String),
   childRunId: Schema.NullOr(RunId),
   childNodeId: NodeId,
   status: OrchestratorMcpDelegatedTaskStatus.annotate({

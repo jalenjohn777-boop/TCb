@@ -44,6 +44,35 @@ describe("acpPermissionDisposition", () => {
     },
   };
 
+  it("keeps a confined subagent's changes in its own folders", () => {
+    const confined: AcpRuntimePolicy = {
+      runtimeMode: "full-access",
+      cwd,
+      confinement: { roots: [cwd], protectedRoot: writableRoot },
+    };
+    const disposition = (
+      kind: "edit" | "execute" | "read",
+      path: string | undefined,
+      command?: string,
+    ) => {
+      const request = permissionRequest(kind, path === undefined ? undefined : [{ path }]);
+      return acpPermissionDisposition(confined, {
+        ...request,
+        toolCall: {
+          ...request.toolCall,
+          ...(command === undefined ? {} : { rawInput: { CommandLine: command } }),
+        },
+      });
+    };
+    const outside = NodePath.join(writableRoot, "a.ts");
+    assert.equal(disposition("edit", "src/a.ts"), "allow");
+    assert.equal(disposition("edit", outside), "deny");
+    assert.equal(disposition("edit", undefined), "allow");
+    assert.equal(disposition("read", outside), "allow");
+    assert.equal(disposition("execute", undefined, "pnpm test"), "allow");
+    assert.equal(disposition("execute", undefined, "git push origin main"), "deny");
+  });
+
   it("auto-allows mutations only when every location is in cwd or an additional writable root", () => {
     assert.equal(
       acpPermissionDisposition(policy, permissionRequest("edit", [{ path: "src/index.ts" }])),

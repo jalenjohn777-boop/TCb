@@ -140,6 +140,7 @@ import {
   resolveInteractionMode,
   resolveRuntimeMode,
   runtimeModeRank,
+  SUBAGENT_WORKTREE_NOTE,
   taskPrompt,
 } from "./delegatedTaskModes.ts";
 import {
@@ -2187,6 +2188,10 @@ const make = Effect.gen(function* () {
         { environmentId: scope.environmentId, threadId: task.childThreadId },
         childControls.thread.title,
       ),
+      ...(childControls.thread.worktreePath === null
+        ? {}
+        : { worktreePath: childControls.thread.worktreePath }),
+      ...(childControls.thread.branch === null ? {} : { branch: childControls.thread.branch }),
       childRunId: childRun?.id ?? null,
       childNodeId: task.id,
       status,
@@ -3155,83 +3160,109 @@ const make = Effect.gen(function* () {
       });
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
-        input.runtimeMode,
+        settings.subagentAccess === "ask" ? "approval-required" : input.runtimeMode,
         target,
       );
       const interactionMode = yield* resolveInteractionMode(
         parent.thread.interactionMode,
         input.interactionMode,
       );
-      let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
-      if (
-        input.isolation === "worktree" &&
-        !isRetryOfAcceptedDelegation &&
-        (yield* threadLaunch.isNonGitProject(parent.thread.projectId))
-      ) {
-        const repositories = yield* threadLaunch
-          .childWorktreeRepositories({
-            projectId: parent.thread.projectId,
-            parentWorktreePath: parent.thread.worktreePath,
-          })
-          .pipe(
-            Effect.mapError((error) =>
-              failure(
-                "invalid_request",
-                `${error.detail} Use isolation "shared" to work in the parent's folder.`,
-              ),
-            ),
-          );
-        // A plain project folder has no commit of its own: each repository starts from the
-        // parent's branch where it has it, and `HEAD` leaves it on its default branch.
-        workspaceStrategy = {
-          type: "worktree",
-          baseRef: parent.thread.branch ?? "HEAD",
-          ...(repositories === undefined ? {} : { repositories }),
-        };
-      } else if (input.isolation === "worktree" && !isRetryOfAcceptedDelegation) {
-        const project = yield* requireProject(parent.thread.projectId);
-        const base = yield* gitDriver
-          .resolveCommit({
-            cwd: parent.thread.worktreePath ?? project.workspaceRoot,
-            revision: "HEAD",
-          })
-          .pipe(
-            Effect.mapError(() =>
-              failure("invalid_request", "Unable to resolve the parent checkout commit."),
-            ),
-          );
-        // Launch preparation creates the worktree from the project root, so a
-        // parent checkout in another repository (such as a Git folder inside
-        // Scratch) would hand it a commit it cannot find.
-        if (parent.thread.worktreePath !== null) {
-          yield* gitDriver
-            .resolveCommit({ cwd: project.workspaceRoot, revision: base.commitSha })
+      // TCb: every subagent gets its own worktree, whatever the main agent asked for.
+      const isolation = settings.subagentAccess === "shared" ? input.isolation : "worktree";
+      const resolveWorkspaceStrategy = Effect.fnUntraced(function* () {
+        let workspaceStrategy: OrchestrationV2ThreadLaunchWorkspaceStrategy | undefined;
+        if (
+          isolation === "worktree" &&
+          !isRetryOfAcceptedDelegation &&
+          (yield* threadLaunch.isNonGitProject(parent.thread.projectId))
+        ) {
+          const repositories = yield* threadLaunch
+            .childWorktreeRepositories({
+              projectId: parent.thread.projectId,
+              parentWorktreePath: parent.thread.worktreePath,
+            })
             .pipe(
-              Effect.mapError(() =>
+              Effect.mapError((error) =>
                 failure(
                   "invalid_request",
-                  `Isolation "worktree" creates the child checkout in project "${project.title}" (${project.workspaceRoot}), which does not contain the parent checkout's commit. Use isolation "shared" to work in the parent's checkout.`,
+                  `${error.detail} Use isolation "shared" to work in the parent's folder.`,
                 ),
               ),
             );
-        }
-        // Other repositories in the project can only match a branch name, so name the
-        // parent's branch when it still points at the parent's commit.
-        const branch = parent.thread.branch;
-        const branchAtBase =
-          branch !== null &&
-          (yield* gitDriver
-            .resolveCommit({ cwd: project.workspaceRoot, revision: `refs/heads/${branch}` })
+          // A plain project folder has no commit of its own: each repository starts from the
+          // parent's branch where it has it, and `HEAD` leaves it on its default branch.
+          workspaceStrategy = {
+            type: "worktree",
+            baseRef: parent.thread.branch ?? "HEAD",
+            ...(repositories === undefined ? {} : { repositories }),
+          };
+        } else if (isolation === "worktree" && !isRetryOfAcceptedDelegation) {
+          const project = yield* requireProject(parent.thread.projectId);
+          const base = yield* gitDriver
+            .resolveCommit({
+              cwd: parent.thread.worktreePath ?? project.workspaceRoot,
+              revision: "HEAD",
+            })
             .pipe(
-              Effect.map((resolved) => resolved.commitSha === base.commitSha),
-              Effect.orElseSucceed(() => false),
-            ));
-        workspaceStrategy = {
-          type: "worktree",
-          baseRef: branchAtBase ? branch : base.commitSha,
-          startFromOrigin: false,
-        };
-      }
+              Effect.mapError(() =>
+                failure("invalid_request", "Unable to resolve the parent checkout commit."),
+              ),
+            );
+          // Launch preparation creates the worktree from the project root, so a
+          // parent checkout in another repository (such as a Git folder inside
+          // Scratch) would hand it a commit it cannot find.
+          if (parent.thread.worktreePath !== null) {
+            yield* gitDriver
+              .resolveCommit({ cwd: project.workspaceRoot, revision: base.commitSha })
+              .pipe(
+                Effect.mapError(() =>
+                  failure(
+                    "invalid_request",
+                    `Isolation "worktree" creates the child checkout in project "${project.title}" (${project.workspaceRoot}), which does not contain the parent checkout's commit. Use isolation "shared" to work in the parent's checkout.`,
+                  ),
+                ),
+              );
+          }
+          // Other repositories in the project can only match a branch name, so name the
+          // parent's branch when it still points at the parent's commit.
+          const branch = parent.thread.branch;
+          const branchAtBase =
+            branch !== null &&
+            (yield* gitDriver
+              .resolveCommit({ cwd: project.workspaceRoot, revision: `refs/heads/${branch}` })
+              .pipe(
+                Effect.map((resolved) => resolved.commitSha === base.commitSha),
+                Effect.orElseSucceed(() => false),
+              ));
+          workspaceStrategy = {
+            type: "worktree",
+            baseRef: branchAtBase ? branch : base.commitSha,
+            startFromOrigin: false,
+          };
+        }
+        return workspaceStrategy;
+      });
+      const workspaceStrategy = yield* resolveWorkspaceStrategy().pipe(
+        // A plain folder with no repository in it has no worktrees.
+        Effect.flatMap(
+          Effect.fnUntraced(function* (strategy) {
+            if (strategy === undefined || settings.subagentAccess === "shared") return strategy;
+            const resolved = yield* threadLaunch.resolveClientWorkspaceStrategy({
+              projectId: parent.thread.projectId,
+              workspaceStrategy: strategy,
+            });
+            return resolved.type === "worktree" ? resolved : undefined;
+          }),
+        ),
+        // Nor has a repository with no commits, so a task nobody asked one for shares the folder.
+        Effect.catch((error) =>
+          input.isolation === "worktree"
+            ? Effect.fail(error)
+            : Effect.logWarning("A subagent runs without its own worktree.", error).pipe(
+                Effect.as(undefined),
+              ),
+        ),
+      );
       const parentNodeId = parentRun.rootNodeId;
       // The command commits the child's preparing run, which only this call
       // prepares, so a caller that goes away must not stop it in between.
@@ -3249,7 +3280,10 @@ const make = Effect.gen(function* () {
               parentThreadId: scope.thread.threadId,
               parentRunId: parentRun.id,
               parentNodeId,
-              task: taskPrompt(input),
+              task:
+                workspaceStrategy === undefined || settings.subagentAccess === "shared"
+                  ? taskPrompt(input)
+                  : `${taskPrompt(input)}\n\n${SUBAGENT_WORKTREE_NOTE}`,
               ...(title === undefined ? {} : { title }),
               modelSelection: target.modelSelection,
               runtimeMode,

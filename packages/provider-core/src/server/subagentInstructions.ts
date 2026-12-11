@@ -6,9 +6,12 @@ const MODE_INSTRUCTIONS = {
     "Delegate only when the user assigns work to another agent or model, by name or by @mention: start that part with `delegate_task` first, then do your own part while it runs. Never delegate on your own initiative; a suggestion in words is fine.",
 } satisfies Record<ServerSettings["subagentDelegationMode"], string>;
 
+const WORKTREE_INSTRUCTIONS =
+  "Use `delegate_task` for every subagent that may change files: your own built-in subagents work in your checkout, so keep them to reading. Each task you start with `delegate_task` in a Git project gets its own worktree and branch from your current commit, and writes only there. Uncommitted and untracked files are not in it, so commit what the task builds on, or name the files' absolute paths for it to read. When a task that changes files finishes, `task_status` gives its `worktreePath` and `branch`: review the changes there, commit them on that branch, and merge only what is good. Nothing reaches your branch without your review. A task that ends without a report may have stopped at a refused action: check its worktree, or send its thread a message to go on.";
+
 /** TCb: the user's delegation choices for a main agent running on `instanceId`. */
 export function buildSubagentInstructions(
-  settings: Pick<ServerSettings, "subagentDelegationMode" | "subagentModels">,
+  settings: Pick<ServerSettings, "subagentAccess" | "subagentDelegationMode" | "subagentModels">,
   instanceId: ProviderInstanceId,
 ): string {
   const ownDefault = settings.subagentModels[instanceId];
@@ -17,6 +20,7 @@ export function buildSubagentInstructions(
     "The user runs several agents here, such as Codex, Claude and Antigravity, and you lead this thread.",
     MODE_INSTRUCTIONS[settings.subagentDelegationMode],
     "Leave out `target.model` and `target.options` unless the user named a model or an effort: their saved default for that agent then applies.",
+    ...(settings.subagentAccess === "shared" ? [] : [WORKTREE_INSTRUCTIONS]),
     ...(ownDefault === undefined
       ? []
       : [

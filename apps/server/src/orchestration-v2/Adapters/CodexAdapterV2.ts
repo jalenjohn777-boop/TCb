@@ -970,9 +970,16 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
       input.runtimePolicy.approvalPolicy === undefined
         ? runtimeModeDefaults.approvalPolicy
         : yield* decodeTurnApprovalPolicy(input.runtimePolicy.approvalPolicy);
+    const confinement = input.runtimePolicy.confinement;
     const baseSandboxPolicy =
       input.runtimePolicy.sandboxPolicy === undefined
-        ? runtimeModeDefaults.sandboxPolicy
+        ? confinement === undefined
+          ? runtimeModeDefaults.sandboxPolicy
+          : yield* decodeTurnSandboxPolicy({
+              type: "workspaceWrite",
+              networkAccess: true,
+              writableRoots: confinement.roots,
+            })
         : yield* decodeTurnSandboxPolicy(input.runtimePolicy.sandboxPolicy);
     const extraRoots = input.runtimePolicy.workspace?.extraRoots ?? [];
     const sandboxPolicy =
@@ -1813,6 +1820,7 @@ function codexThreadRuntimeParams(input: {
               ]),
             ),
           }),
+      ...codexConfinedGitEnvironment(input.runtimePolicy?.confinement),
       ...(t3Server === undefined
         ? {}
         : {
@@ -1846,6 +1854,28 @@ function codexThreadRuntimeParams(input: {
           }),
     },
   };
+}
+
+/**
+ * TCb: Codex's Windows sandbox runs as another user, whom Git refuses in folders it does not own.
+ * This lets that user's Git read the subagent's own checkout and the project it came from.
+ */
+function codexConfinedGitEnvironment(
+  confinement: ProviderAdapter.ProviderAdapterV2RuntimePolicy["confinement"],
+): Record<string, string> {
+  if (confinement === undefined) return {};
+  const folders = [...new Set([...confinement.roots, confinement.protectedRoot ?? []].flat())];
+  const environment: Record<string, string> = { GIT_CONFIG_COUNT: String(folders.length) };
+  folders.forEach((folder, index) => {
+    environment[`GIT_CONFIG_KEY_${index}`] = "safe.directory";
+    environment[`GIT_CONFIG_VALUE_${index}`] = folder.replaceAll("\\", "/");
+  });
+  return Object.fromEntries(
+    Object.entries(environment).map(([name, value]) => [
+      `shell_environment_policy.set.${name}`,
+      value,
+    ]),
+  );
 }
 
 /** The user's MCP servers as `mcp_servers.<name>` keys, which leave other servers alone. */
