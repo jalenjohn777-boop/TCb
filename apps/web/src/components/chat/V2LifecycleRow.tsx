@@ -80,7 +80,12 @@ import { subagentResumedSince } from "./V2LifecycleRow.logic";
 import { Button, InlineButton } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { T3Wordmark } from "../T3Wordmark";
-import { SubagentComposer, SubagentStopButton, type SubagentStopInput } from "./SubagentControls";
+import {
+  SubagentComposer,
+  SubagentSignInButton,
+  SubagentStopButton,
+  type SubagentStopInput,
+} from "./SubagentControls";
 import { SubagentWork } from "./SubagentWork";
 import { TimelineRowCtx } from "./timelineRowContext";
 
@@ -584,6 +589,7 @@ function SubagentTimelineLink(props: {
         statusLabel={statusLabel}
         detail={detail}
         trailing={props.event ? props.event.timestamp : <SubagentElapsed agent={timing} />}
+        trouble={agent === null ? null : subagentTrouble(agent)}
         model={agent?.model ?? null}
         modelSelection={agent?.modelSelection}
         openTrigger={trigger(open, { panel })}
@@ -630,6 +636,50 @@ function SubagentTimelineLink(props: {
       </ThreadHoverCardPopup>
     </Tooltip>
   );
+}
+
+interface SubagentTrouble {
+  readonly label: string | Msg;
+  readonly variant: "error" | "warning";
+  readonly signIn: boolean;
+  /** Set when the subagent works but shows no activity. */
+  readonly quietSince: string | null;
+}
+
+/** TCb: what keeps a subagent from working, when its card can say more than "Failed". */
+function subagentTrouble(
+  agent: Pick<OrchestrationV2Subagent, "status" | "failureKind" | "quiet">,
+): SubagentTrouble | null {
+  if (agent.status === "running" && agent.quiet !== undefined) {
+    return {
+      label: msg({ context: "subagent status" })`No activity`,
+      variant: "warning",
+      signIn: false,
+      quietSince: DateTime.formatIso(agent.quiet.since),
+    };
+  }
+  if (agent.status !== "failed") return null;
+  switch (agent.failureKind) {
+    case "sign_in":
+      return { label: msg("Sign-in expired"), variant: "error", signIn: true, quietSince: null };
+    case "usage_limit":
+      return {
+        label: msg("Usage limit reached"),
+        variant: "error",
+        signIn: false,
+        quietSince: null,
+      };
+    case "connection":
+      return {
+        label: msg({ context: "subagent status" })`Connection lost`,
+        variant: "error",
+        signIn: false,
+        quietSince: null,
+      };
+    case "other":
+    case undefined:
+      return null;
+  }
 }
 
 const STATUS_BADGE_VARIANTS = {
@@ -691,6 +741,7 @@ function SubagentCard(props: {
   readonly statusLabel: string;
   readonly detail: string | null;
   readonly trailing: ReactNode;
+  readonly trouble: SubagentTrouble | null;
   readonly model: string | null;
   readonly modelSelection: OrchestrationV2Subagent["modelSelection"];
   readonly openTrigger: ReturnType<ReturnType<typeof useSideThreadTrigger>>;
@@ -725,8 +776,15 @@ function SubagentCard(props: {
     expandedEntries.add(expanded ? closedKey : openKey);
     setChosen(!expanded);
   };
-  const detail = queued ? gt`Starts when another subagent finishes` : props.detail;
-  const summary = [runner.model, expanded ? branch : detail].filter(Boolean).join(" · ");
+  const trouble = resumed ? null : props.trouble;
+  const detail = queued
+    ? gt`Starts when another subagent finishes`
+    : trouble?.quietSince != null
+      ? gt`No activity since ${{ time: formatShortTimestamp(trouble.quietSince, ctx.timestampFormat) }}. The main agent has been told.`
+      : props.detail;
+  // A card that went quiet is open, and says so all the same.
+  const line = expanded && trouble?.quietSince == null ? branch : detail;
+  const summary = [runner.model, line].filter(Boolean).join(" · ");
   return (
     <div
       data-v2-item-type="subagent"
@@ -771,8 +829,12 @@ function SubagentCard(props: {
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             {props.trailing}
           </span>
-          <Badge size="sm" variant={STATUS_BADGE_VARIANTS[status]}>
-            {resumed ? m(subagentStatusVisual(status).label) : props.statusLabel}
+          <Badge size="sm" variant={trouble?.variant ?? STATUS_BADGE_VARIANTS[status]}>
+            {trouble !== null
+              ? m(trouble.label)
+              : resumed
+                ? m(subagentStatusVisual(status).label)
+                : props.statusLabel}
           </Badge>
           <ChevronDownIcon
             aria-hidden
@@ -782,6 +844,12 @@ function SubagentCard(props: {
             )}
           />
         </button>
+        {trouble?.signIn && canOperate ? (
+          <SubagentSignInButton
+            environmentId={environmentId}
+            instanceId={props.providerInstanceId}
+          />
+        ) : null}
         {stop !== null && canOperate ? (
           <SubagentStopButton environmentId={environmentId} input={stop} title={props.title} />
         ) : null}

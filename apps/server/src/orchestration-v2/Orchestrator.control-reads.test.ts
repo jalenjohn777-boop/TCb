@@ -45,6 +45,7 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
+import { SUBAGENT_QUIET_WAKE_PREFIX } from "./subagentFailure.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
 declare module "node:sqlite" {
@@ -1233,6 +1234,116 @@ it.effect("settles only the stopped run's background work, once", () =>
       `${commandItem(2)}:running`,
       `${commandItem(3)}:running`,
     ]);
+  }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("tells the parent its delegated task went quiet, until the task ends", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const eventSink = yield* EventSink.EventSinkV2;
+    const parentThreadId = ThreadId.make("thread:quiet-parent");
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-quiet-parent"),
+      threadId: parentThreadId,
+      projectId: ProjectId.make("project:quiet"),
+      title: "Parent",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* orchestrator.dispatch({
+      type: "message.dispatch",
+      commandId: CommandId.make("start-quiet-parent"),
+      threadId: parentThreadId,
+      messageId: MessageId.make("message:quiet-parent"),
+      text: "Delegate the build",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+      createdBy: "user",
+      creationSource: "web",
+    });
+    const parentRun = (yield* projections.getThreadProjection(parentThreadId)).runs[0]!;
+    yield* orchestrator.dispatch({
+      type: "delegated_task.request",
+      commandId: CommandId.make("delegate-quiet-task"),
+      parentThreadId,
+      parentRunId: parentRun.id,
+      parentNodeId: parentRun.rootNodeId!,
+      task: "Build it",
+      completionWake: "always",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      createdBy: "agent",
+      creationSource: "mcp",
+    });
+    const task = (yield* projections.getThreadProjection(parentThreadId)).subagents[0]!;
+    const now = yield* DateTime.now;
+    const write = (id: string, status: "running" | "completed") =>
+      eventSink.write({
+        events: [
+          {
+            id: EventId.make(id),
+            type: "subagent.updated",
+            threadId: parentThreadId,
+            occurredAt: now,
+            payload: { ...task, status },
+          },
+        ],
+      });
+    const wake = (report: number) =>
+      orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make(`quiet-wake:${report}`),
+        threadId: parentThreadId,
+        messageId: MessageId.make(`${SUBAGENT_QUIET_WAKE_PREFIX}${task.id}:0:${report}`),
+        text: "It went quiet",
+        notification: {
+          source: {
+            kind: "delegated_task",
+            taskIds: [task.id],
+            childThreadId: task.childThreadId!,
+          },
+          outcome: "updated",
+          summary: "It went quiet",
+        },
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+        createdBy: "agent",
+        creationSource: "server",
+      });
+    const wakes = Effect.map(
+      projections.getThreadProjection(parentThreadId),
+      ({ messages }) => messages.filter(({ text }) => text === "It went quiet").length,
+    );
+    yield* write("event:quiet-running", "running");
+    yield* wake(1);
+    assert.equal(yield* wakes, 1);
+
+    const quiet = { since: now, reports: 1 };
+    const mark = (id: string, value: typeof quiet | null) =>
+      Effect.gen(function* () {
+        yield* orchestrator.dispatch({
+          type: "delegated_task.quiet",
+          commandId: CommandId.make(id),
+          parentThreadId,
+          taskId: task.id,
+          quiet: value,
+        });
+        return (yield* projections.getThreadProjection(parentThreadId)).subagents[0]!.quiet;
+      });
+    assert.deepEqual(yield* mark("mark-quiet", quiet), quiet);
+    assert.isUndefined(yield* mark("clear-quiet", null));
+
+    yield* write("event:quiet-completed", "completed");
+    yield* wake(2);
+    assert.equal(yield* wakes, 1);
   }).pipe(Effect.provide(layerTest)),
 );
 

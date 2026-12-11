@@ -209,7 +209,7 @@ export const OrchestratorMcpDelegateTaskInput = Schema.Struct({
 });
 export type OrchestratorMcpDelegateTaskInput = typeof OrchestratorMcpDelegateTaskInput.Type;
 
-// Set only on results for still-running tasks whose completion will wake the parent.
+// Set on results for still-running tasks whose completion will wake the parent, and failed ones.
 export const ORCHESTRATOR_MCP_RUNNING_TASK_NEXT =
   "Completion wakes this thread. Do not wait on it or poll it. Continue other work, and end your turn when none is left.";
 // TCb: for a task over the user's limit on simultaneous subagents.

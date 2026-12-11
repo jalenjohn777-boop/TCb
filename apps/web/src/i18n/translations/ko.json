@@ -22001,5 +22001,12 @@
   "4c7ed16e35b1c597": "Starts when another subagent finishes",
   "bf7fe7a88fc1dadb": "Subagents at once",
   "435ee9a5e4f192e9": "When the main agent hands out more work than this, the rest wait and start by themselves as others finish. Each main thread counts its own subagents.",
-  "2f617f72d9aeb0c1": "Reset subagents at once to default"
+  "2f617f72d9aeb0c1": "Reset subagents at once to default",
+  "5e979d311a8242ca": "No activity",
+  "95fa065efb0c2735": "Connection lost",
+  "3f87527cca2192ca": ["No activity since ", ["time"], ". The main agent has been told."],
+  "a6d14f95338e4ee0": ["After ", ["minutes"], " min"],
+  "a7e7d1b7a868a368": "When a subagent seems stuck",
+  "cdeb0a9dd216d3c4": "Tells the main agent when a subagent shows no activity for this long. The main agent then decides whether to wait, retry, use another agent or ask you.",
+  "91cc9522c28a3d74": "Reset when a subagent seems stuck to default"
 }

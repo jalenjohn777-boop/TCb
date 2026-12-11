@@ -1472,6 +1472,12 @@ export type SubagentAccess = typeof SubagentAccess.Type;
 export const SubagentLimit = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 20 }));
 export const DEFAULT_SUBAGENT_LIMIT = 3;
 
+/** TCb: minutes without activity after which the main agent hears a subagent may be stuck. 0: never. */
+export const SubagentQuietMinutes = Schema.Int.check(
+  Schema.isBetween({ minimum: 0, maximum: 24 * 60 }),
+);
+export const DEFAULT_SUBAGENT_QUIET_MINUTES = 10;
+
 /** TCb: the model and options a provider uses as a subagent when the main agent names none. */
 export const SubagentModelDefault = Schema.Struct({
   model: TrimmedNonEmptyString,
@@ -1685,6 +1691,9 @@ export const ServerSettings = Schema.Struct({
   ),
   subagentLimit: SubagentLimit.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SUBAGENT_LIMIT)),
+  ),
+  subagentQuietMinutes: SubagentQuietMinutes.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_SUBAGENT_QUIET_MINUTES)),
   ),
   subagentModels: Schema.Record(ProviderInstanceId, SubagentModelDefault).pipe(
     Schema.withDecodingDefault(Effect.succeed({})),
@@ -2358,6 +2367,7 @@ export const ServerSettingsPatch = Schema.Struct({
   subagentDelegationMode: Schema.optionalKey(SubagentDelegationMode),
   subagentAccess: Schema.optionalKey(SubagentAccess),
   subagentLimit: Schema.optionalKey(SubagentLimit),
+  subagentQuietMinutes: Schema.optionalKey(SubagentQuietMinutes),
   // Merge per provider; null removes an entry.
   subagentModels: Schema.optionalKey(
     Schema.Record(ProviderInstanceId, Schema.NullOr(SubagentModelDefault)),

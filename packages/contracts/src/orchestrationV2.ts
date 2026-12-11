@@ -1143,6 +1143,10 @@ export const OrchestrationV2Subagent = Schema.Struct({
     "interrupted",
   ]),
   progress: Schema.optional(Schema.String),
+  /** TCb: why a failed task failed, when that says what to do about it. */
+  failureKind: Schema.optional(Schema.Literals(["sign_in", "usage_limit", "connection", "other"])),
+  /** TCb: no activity since then, and how often the main agent was told. Unset once it goes on. */
+  quiet: Schema.optional(Schema.Struct({ since: Schema.DateTimeUtc, reports: NonNegativeInt })),
   workflow: Schema.optional(OrchestrationV2SubagentWorkflow),
   result: Schema.NullOr(Schema.String),
   startedAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -3017,6 +3021,9 @@ export type OrchestrationV2ExecutionNodeJson = typeof OrchestrationV2ExecutionNo
 
 export const OrchestrationV2SubagentJson = OrchestrationV2Subagent.mapFields((fields) => ({
   ...fields,
+  quiet: Schema.optional(
+    Schema.Struct({ since: Schema.DateTimeUtcFromString, reports: NonNegativeInt }),
+  ),
   startedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   completedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   updatedAt: Schema.DateTimeUtcFromString,
@@ -4320,6 +4327,14 @@ const OrchestrationV2InternalCommand = Schema.Union([
     completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
     /** Its run there is queued: the task is pending until `delegated_task.remote.start`. */
     queued: Schema.optional(Schema.Boolean),
+  }),
+  /** TCb: a running task has shown no activity, or with null went on after that. */
+  Schema.Struct({
+    type: Schema.Literal("delegated_task.quiet"),
+    commandId: CommandId,
+    parentThreadId: ThreadId,
+    taskId: NodeId,
+    quiet: Schema.NullOr(Schema.Struct({ since: Schema.DateTimeUtc, reports: NonNegativeInt })),
   }),
   /** TCb: a queued task's turn came: the task runs. Its child run is released separately. */
   Schema.Struct({

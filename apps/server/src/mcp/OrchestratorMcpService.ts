@@ -120,6 +120,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import { placeholderThreadTitle } from "../orchestration-v2/placeholderThreadTitle.ts";
 import { firstLineTitle } from "./firstLineTitle.ts";
 import * as ThreadLaunchService from "../orchestration-v2/ThreadLaunchService.ts";
+import { subagentFailureAdvice } from "../orchestration-v2/subagentFailure.ts";
 import { isQueuedSubagent, subagentMustQueue } from "../orchestration-v2/subagentSlots.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
@@ -2233,14 +2234,16 @@ const make = Effect.gen(function* () {
       waitTimedOut,
     } satisfies OrchestratorMcpDelegateTaskResult;
     const response: OrchestratorMcpDelegateTaskResult =
-      endsTaskWait(result) || task.completionDelivery?.state === "disposed"
-        ? result
-        : {
-            ...result,
-            next: isQueuedSubagent(task)
-              ? ORCHESTRATOR_MCP_QUEUED_TASK_NEXT
-              : ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
-          };
+      status === "failed"
+        ? { ...result, next: subagentFailureAdvice(task.failureKind) }
+        : endsTaskWait(result) || task.completionDelivery?.state === "disposed"
+          ? result
+          : {
+              ...result,
+              next: isQueuedSubagent(task)
+                ? ORCHESTRATOR_MCP_QUEUED_TASK_NEXT
+                : ORCHESTRATOR_MCP_RUNNING_TASK_NEXT,
+            };
     if (
       acknowledgeTerminal &&
       isTerminalTaskStatus(status) &&

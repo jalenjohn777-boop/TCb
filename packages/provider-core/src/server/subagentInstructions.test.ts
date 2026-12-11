@@ -18,6 +18,13 @@ describe("buildSubagentInstructions", () => {
     assert.include(named, "Never delegate on your own initiative");
   });
 
+  it("asks before another agent takes over when the user names the agents", () => {
+    const named = { ...DEFAULT_SERVER_SETTINGS, subagentDelegationMode: "named" as const };
+    const handsOver = "ask the user whether to hand the work to another agent";
+    assert.include(buildSubagentInstructions(named, codex), handsOver);
+    assert.notInclude(buildSubagentInstructions(DEFAULT_SERVER_SETTINGS, codex), handsOver);
+  });
+
   it("states how many subagents may run at once", () => {
     const one = { ...DEFAULT_SERVER_SETTINGS, subagentLimit: 1 };
     assert.include(buildSubagentInstructions(DEFAULT_SERVER_SETTINGS, codex), "allows 3 subagents");

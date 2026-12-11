@@ -288,12 +288,12 @@ const runDelegation = (input: {
       const settled = parent.subagents.find((row) => row.id === task.id);
       assert.equal(settled?.status, "failed");
       assert.equal(settled?.result, childError);
-      assert.isTrue(
-        parent.messages.some(
-          (message) => message.delegatedCompletion?.taskIds.includes(task.id) === true,
-        ),
-        "the parent is woken with the child's failure",
+      assert.equal(settled?.failureKind, "other");
+      const wake = parent.messages.find(
+        (message) => message.delegatedCompletion?.taskIds.includes(task.id) === true,
       );
+      assert.isDefined(wake, "the parent is woken with the child's failure");
+      assert.include(wake?.text ?? "", "Decide what to do");
     }).pipe(Effect.provide(layerTest));
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isProviderLoginFailure } from "./providerLoginFailure";
+import { isProviderLoginFailure } from "./providerLoginFailure.ts";
 
 describe("isProviderLoginFailure", () => {
   it("recognizes the codes agents give a lost sign-in", () => {

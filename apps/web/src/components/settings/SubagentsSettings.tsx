@@ -35,6 +35,7 @@ const MODES = {
 } satisfies Record<SubagentDelegationMode, string>;
 
 const LIMITS = [1, 2, 3, 4, 5, 6, 8, 10];
+const QUIET_MINUTES = [5, 10, 20, 30, 60, 0];
 
 /** TCb: when the main agent hands out work, and what each agent uses when it gets some. */
 export function SubagentsSettings() {
@@ -46,6 +47,9 @@ export function SubagentsSettings() {
   const modeMixed = useScopedSettingsMixed(["subagentDelegationMode"]);
   const accessMixed = useScopedSettingsMixed(["subagentAccess"]);
   const limitMixed = useScopedSettingsMixed(["subagentLimit"]);
+  const quietMixed = useScopedSettingsMixed(["subagentQuietMinutes"]);
+  const quietLabel = (minutes: number) =>
+    minutes === 0 ? gt`Never` : gt`After ${{ minutes }} min`;
   const { targets } = useSettingsScope();
   const { environments } = useEnvironments();
   const environmentIds = [...new Set(targets.map((target) => target.environmentId))];
@@ -182,6 +186,51 @@ export function SubagentsSettings() {
                 {LIMITS.map((limit) => (
                   <SelectItem key={limit} value={limit}>
                     {limit}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
+          }
+        />
+        <SettingsRow
+          serverScoped
+          settingKeys={["subagentQuietMinutes"]}
+          title={gt`When a subagent seems stuck`}
+          description={gt`Tells the main agent when a subagent shows no activity for this long. The main agent then decides whether to wait, retry, use another agent or ask you.`}
+          resetAction={
+            quietMixed ||
+            settings.subagentQuietMinutes !== DEFAULT_SERVER_SETTINGS.subagentQuietMinutes ? (
+              <SettingResetButton
+                ariaLabel={gt`Reset when a subagent seems stuck to default`}
+                onClick={() =>
+                  updateSettings({
+                    subagentQuietMinutes: DEFAULT_SERVER_SETTINGS.subagentQuietMinutes,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={quietMixed ? null : settings.subagentQuietMinutes}
+              disabled={!canWrite}
+              onValueChange={(value) => {
+                if (value !== null) updateSettings({ subagentQuietMinutes: value });
+              }}
+            >
+              <SelectTrigger size="sm" aria-label={gt`When a subagent seems stuck`}>
+                <SelectValue>
+                  {(value: number | null) =>
+                    value === null
+                      ? gt({ context: "values differ across targets" })`Mixed`
+                      : quietLabel(value)
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                {QUIET_MINUTES.map((minutes) => (
+                  <SelectItem key={minutes} value={minutes}>
+                    {quietLabel(minutes)}
                   </SelectItem>
                 ))}
               </SelectPopup>

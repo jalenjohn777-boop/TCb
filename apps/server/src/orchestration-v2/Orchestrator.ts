@@ -102,6 +102,11 @@ import {
 import { isPlaceholderThreadTitle } from "./placeholderThreadTitle.ts";
 import { combinePullRequestWatchWakes, type PullRequestWatchWake } from "./pullRequestWatch.ts";
 import { outputRequestProblem } from "./runOutput.ts";
+import {
+  SUBAGENT_QUIET_WAKE_PREFIX,
+  subagentFailureAdvice,
+  subagentFailureKind,
+} from "./subagentFailure.ts";
 import { userFacingDispatchErrorMessage } from "./UserFacingErrors.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import { withoutParentSpan } from "../serverActivation.ts";
@@ -771,6 +776,7 @@ function commandThreadId(command: OrchestrationV2ServerCommand): ThreadId {
     case "delegated_task.remote.start":
     case "delegated_task.remote.stop":
     case "delegated_task.start":
+    case "delegated_task.quiet":
     case "delegated_task.wake-policy":
     case "delegated_task.completion-delivery.acknowledge":
     case "delegated_task.completion-delivery.dispose":
@@ -1067,15 +1073,17 @@ function delegatedCompletionWakeDetail(
       // A follow-up gets a fresh task id; the child thread links it to the task delegate_task returned.
       const thread = task?.childThreadId == null ? "" : ` in child thread ${task.childThreadId}`;
       const label = `Delegated task ${taskId}${task?.title == null ? "" : ` (${task.title})`}${thread}${task === undefined ? " reached a terminal state" : ` [${task.status}]`}`;
+      const advice =
+        task?.status === "failed" ? `\n\n${subagentFailureAdvice(task.failureKind)}` : "";
       if (task?.result != null) {
-        const detail = `${label}:\n${task.result}`;
+        const detail = `${label}:\n${task.result}${advice}`;
         const bytes = Buffer.byteLength(detail);
         if (bytes <= remainingBytes) {
           remainingBytes -= bytes;
           return detail;
         }
       }
-      return `${label}. Use task_status with taskId ${taskId} to read the result.`;
+      return `${label}. Use task_status with taskId ${taskId} to read the result.${advice}`;
     })
     .join("\n\n");
 }
@@ -1087,6 +1095,13 @@ const parentTaskSyncRetry = Schedule.exponential("1 second").pipe(
   ),
   Schedule.upTo({ duration: Duration.hours(1) }),
 );
+
+/** The error a run ended with. */
+function runFailure(items: ReadonlyArray<OrchestrationV2TurnItem>, runId: RunId) {
+  return items
+    .flatMap((item) => (item.type === "error" && item.runId === runId ? [item] : []))
+    .toSorted((left, right) => right.ordinal - left.ordinal)[0]?.failure;
+}
 
 function isTerminalDelegatedTaskStatus(status: OrchestrationV2Subagent["status"]): boolean {
   return (
@@ -2642,6 +2657,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ["completed", "failed", "cancelled", "interrupted"].includes(task.status)
     )
       return true;
+    // TCb: not about a question.
+    if (messageId.startsWith(SUBAGENT_QUIET_WAKE_PREFIX)) return false;
     const child = yield* projectionStore
       .getThreadRecords(childThreadId, ["runtimeRequests"])
       .pipe(
@@ -11674,6 +11691,47 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
   });
 
+  /** TCb: notes on a running task that it shows no activity, or that it went on. */
+  const dispatchDelegatedTaskQuiet = Effect.fn("orchestrationV2.dispatch.delegatedTaskQuiet")(
+    function* (
+      command: Extract<OrchestrationV2InternalCommand, { readonly type: "delegated_task.quiet" }>,
+      events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
+    ) {
+      const { subagents } = yield* projectionStore
+        .getThreadRecords(command.parentThreadId, ["subagents"], {
+          subagentIds: [command.taskId],
+        })
+        .pipe(
+          Effect.mapError(
+            (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
+          ),
+        );
+      const task = subagents.find(
+        (candidate) => candidate.id === command.taskId && candidate.status === "running",
+      );
+      if (task === undefined) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Delegated task ${command.taskId} is not a running task of thread ${command.parentThreadId}.`,
+        });
+      }
+      const now = yield* DateTime.now;
+      yield* emit(
+        events,
+        command,
+      )({
+        type: "subagent.updated",
+        threadId: command.parentThreadId,
+        ...(task.runId === null ? {} : { runId: task.runId }),
+        nodeId: task.id,
+        driver: task.driver,
+        occurredAt: now,
+        payload: { ...task, quiet: command.quiet ?? undefined, updatedAt: now },
+      });
+    },
+  );
+
   /**
    * Owes a stop to the thread there of a remote task that already has its
    * result. Only `remoteChild.stoppedThere` changes, so the result and its
@@ -16756,6 +16814,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...task,
         providerThreadId: childRun.providerThreadId,
         status: terminalStatus,
+        ...(terminalStatus === "failed"
+          ? { failureKind: subagentFailureKind(runFailure(childResult.turnItems, childRun.id)) }
+          : {}),
+        quiet: undefined,
         result: result.text,
         completedAt: now,
         updatedAt: now,
@@ -17738,6 +17800,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         break;
       case "delegated_task.remote.complete":
         yield* dispatchRemoteDelegatedTaskComplete(command, events);
+        break;
+      case "delegated_task.quiet":
+        yield* dispatchDelegatedTaskQuiet(command, events);
         break;
       case "delegated_task.start":
       case "delegated_task.remote.start":

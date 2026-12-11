@@ -12,6 +12,9 @@ const WORKTREE_INSTRUCTIONS =
 const limitInstructions = (limit: number) =>
   `The user allows ${limit} ${limit === 1 ? "subagent" : "subagents"} at a time. \`delegate_task\` queues more and starts each by itself when one finishes, so start every task you need at once. Never run more than ${limit} of your own built-in subagents at a time, counting the tasks that run.`;
 
+const failureInstructions = (mode: ServerSettings["subagentDelegationMode"]) =>
+  `When a task fails, or shows no activity for a while, you are told. Decide what to do: retry when the cause was passing, ${mode === "named" ? "ask the user whether to hand the work to another agent" : "hand the work to another agent"} when this one cannot run or keeps failing, or ask the user. Never pass over a failure in silence: say what went wrong and what you did.`;
+
 /** TCb: the user's delegation choices for a main agent running on `instanceId`. */
 export function buildSubagentInstructions(
   settings: Pick<
@@ -27,6 +30,7 @@ export function buildSubagentInstructions(
     MODE_INSTRUCTIONS[settings.subagentDelegationMode],
     "Leave out `target.model` and `target.options` unless the user named a model or an effort: their saved default for that agent then applies.",
     limitInstructions(settings.subagentLimit),
+    failureInstructions(settings.subagentDelegationMode),
     ...(settings.subagentAccess === "shared" ? [] : [WORKTREE_INSTRUCTIONS]),
     ...(ownDefault === undefined
       ? []

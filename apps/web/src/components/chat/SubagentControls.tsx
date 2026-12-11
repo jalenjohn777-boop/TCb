@@ -1,7 +1,8 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
-import type { NodeId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import type { NodeId, ProviderInstanceId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { useNavigate } from "@tanstack/react-router";
+import { T, useGT } from "gt-react";
 import { ArrowUpIcon, SquareIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -9,6 +10,7 @@ import { newMessageId } from "../../lib/utils";
 import { useQuietThreadProjection } from "../../state/entities";
 import { threadEnvironment } from "../../state/threads";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { requestProviderSignIn } from "../settings/providerSignInRouting";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
 import { Textarea } from "../ui/textarea";
@@ -48,6 +50,26 @@ export function SubagentStopButton(props: {
       onClick={() => void stop()}
     >
       {stopping ? <Spinner aria-hidden size="xs" /> : <SquareIcon className="fill-current" />}
+    </Button>
+  );
+}
+
+/** TCb: signs an agent in again after its subagent failed on a lost sign-in. */
+export function SubagentSignInButton(props: {
+  readonly environmentId: ScopedThreadRef["environmentId"];
+  readonly instanceId: ProviderInstanceId;
+}) {
+  const navigate = useNavigate();
+  return (
+    <Button
+      size="xs"
+      variant="outline"
+      onClick={() => {
+        requestProviderSignIn(props.environmentId, props.instanceId);
+        void navigate({ to: "/settings/providers", search: { ...props } });
+      }}
+    >
+      <T>Sign in again</T>
     </Button>
   );
 }

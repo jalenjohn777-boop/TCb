@@ -53,7 +53,7 @@ import {
   type TurnDiffSummary,
 } from "./types";
 import { m, type MessageResolver } from "./i18n/messages";
-import { isProviderLoginFailure } from "./lib/providerLoginFailure";
+import { isProviderLoginFailure } from "@t3tools/shared/providerLoginFailure";
 import * as DateTime from "effect/DateTime";
 import * as Equal from "effect/Equal";
 import { shallow } from "zustand/vanilla/shallow";

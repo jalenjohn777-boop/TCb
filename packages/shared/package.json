@@ -192,6 +192,10 @@
       "types": "./src/notebookOutput.ts",
       "import": "./src/notebookOutput.ts"
     },
+    "./providerLoginFailure": {
+      "types": "./src/providerLoginFailure.ts",
+      "import": "./src/providerLoginFailure.ts"
+    },
     "./toolOutput": {
       "types": "./src/toolOutput.ts",
       "import": "./src/toolOutput.ts"

@@ -9,7 +9,7 @@ import { useNavigate } from "@tanstack/react-router";
 import type { Dispatch, SetStateAction } from "react";
 import { formatProviderDriverKindLabel } from "../../providerModels";
 import { requestProviderSignIn } from "../settings/providerSignInRouting";
-import { isProviderLoginFailure } from "../../lib/providerLoginFailure";
+import { isProviderLoginFailure } from "@t3tools/shared/providerLoginFailure";
 import {
   dismissProviderStatusBannerForSession,
   ProviderStatusBanner,
