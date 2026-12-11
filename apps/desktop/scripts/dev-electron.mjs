@@ -214,8 +214,19 @@ function scheduleRestart() {
   }, restartDebounceMs);
 }
 
+function readModifiedTime(path) {
+  return NodeFS.statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? null;
+}
+
 function startWatchers() {
   for (const { directory, files } of watchedDirectories) {
+    // Windows also reports a file that was only read, so restart only when it was written.
+    const modifiedTimes = new Map(
+      [...files].map((file) => [
+        file,
+        readModifiedTime(NodePath.join(desktopDir, directory, file)),
+      ]),
+    );
     const watcher = NodeFS.watch(
       NodePath.join(desktopDir, directory),
       { persistent: true },
@@ -223,6 +234,12 @@ function startWatchers() {
         if (typeof filename !== "string" || !files.has(filename)) {
           return;
         }
+
+        const modifiedTime = readModifiedTime(NodePath.join(desktopDir, directory, filename));
+        if (modifiedTimes.get(filename) === modifiedTime) {
+          return;
+        }
+        modifiedTimes.set(filename, modifiedTime);
 
         scheduleRestart();
       },
