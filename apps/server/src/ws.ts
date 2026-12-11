@@ -188,6 +188,7 @@ import {
   type ShellApplicationEvent,
 } from "./orchestration-v2/ShellStream.ts";
 import { shellReplayFromChanges } from "./orchestration-v2/ShellChangeLog.ts";
+import { readThreadTokenUsage } from "./orchestration-v2/threadTokenUsage.ts";
 import {
   ORCHESTRATION_V2_PROJECTION_SCHEMA_VERSION,
   ProjectionStoreThreadNotFoundError,
@@ -2836,6 +2837,18 @@ export const layerWsRpc = (
             { worktreePath: input.worktreePath },
             "Failed to load the worktree's threads",
           ).pipe(Effect.map(({ threads }) => ({ threadIds: threads.map((thread) => thread.id) }))),
+        [ORCHESTRATION_V2_WS_METHODS.getThreadTokenUsage]: ({ threadId }) =>
+          readThreadTokenUsage(threadId).pipe(
+            Effect.provideService(SqlClient.SqlClient, sql),
+            Effect.mapError(
+              (cause) =>
+                new OrchestrationV2GetThreadProjectionError({
+                  threadId,
+                  message: "Failed to load the thread's token usage",
+                  cause,
+                }),
+            ),
+          ),
         [ORCHESTRATION_V2_WS_METHODS.getThreadProjection]: (input) => {
           const pruneOffWindowMessages = input.acceptPrunedOffWindowMessages === true;
           const omitCheckpointFiles = input.omitCheckpointFiles === true;

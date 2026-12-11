@@ -1,15 +1,14 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { GlobeIcon } from "lucide-react";
 import { useEffect } from "react";
 
-import { cn } from "~/lib/utils";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { NetworkProxyStatusText } from "../settings/NetworkProxySettings";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { toastManager } from "../ui/toast";
+import { headerPillClass } from "./headerPill";
 
 const hostOf = (url: string) => {
   try {
@@ -76,18 +75,29 @@ export function NetworkProxyIndicator({
       render={
         <Link
           to="/settings/network"
-          className={cn(
-            "inline-flex shrink-0 items-center gap-1 rounded-sm px-1 text-xs [-webkit-app-region:no-drag] transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            problem ? "text-warning-foreground" : "text-muted-foreground",
+          className={headerPillClass(
+            problem ? "warning" : data.proxyUrl === null ? "neutral" : "ok",
           )}
         />
       }
     >
-      <GlobeIcon aria-hidden className="size-3.5" />
       {data.proxyUrl !== null ? (
-        <T>
-          Proxy <Var>{hostOf(data.proxyUrl)}</Var>
-        </T>
+        <>
+          <span className="@2xl/chat-header:hidden">
+            <T context="chat header: the network proxy is on">Proxy</T>
+          </span>
+          <span className="hidden @2xl/chat-header:inline">
+            {data.mode === "manual" ? (
+              <T>
+                Proxy: manual · <Var>{hostOf(data.proxyUrl)}</Var>
+              </T>
+            ) : (
+              <T>
+                Proxy: automatic · <Var>{hostOf(data.proxyUrl)}</Var>
+              </T>
+            )}
+          </span>
+        </>
       ) : problem ? (
         <T>Proxy problem</T>
       ) : (

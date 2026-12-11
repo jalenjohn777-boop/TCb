@@ -1020,7 +1020,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       );
     },
   });
-  const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const folderSidebarEnabled = useClientSettings((settings) => settings.folderSidebarEnabled);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
@@ -1407,7 +1407,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
-    folderGroups: boringSidebarEnabled
+    folderGroups: folderSidebarEnabled
       ? scopedProjectGroups.length === 0
         ? // An archived project keeps a folder for its active threads, below the rest.
           [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
@@ -3245,7 +3245,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const scopedProjectRef = resolveScopedNewThreadProjectRef({
       shiftKey: event?.shiftKey ?? false,
       // The folder sidebar's header button always opens the picker.
-      scopedProjectGroups: boringSidebarEnabled ? [] : scopedProjectGroups,
+      scopedProjectGroups: folderSidebarEnabled ? [] : scopedProjectGroups,
       viewed: newThreadContext.activeThread ?? newThreadContext.activeDraftThread,
     });
     if (scopedProjectRef) {
@@ -3642,6 +3642,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     : gt`No threads found`}
               </p>
             )
+          ) : null}
+          {folderSidebarEnabled && !isSearchingThreads && projects.length > 0 ? (
+            <div className="flex items-center justify-between px-2 pt-2 pb-1 text-xs font-medium text-sidebar-muted-foreground">
+              <T context="sidebar label above the project folders">Projects</T>
+              <SidebarHeaderIconButton
+                label={gt`Add project`}
+                onClick={openAddProjectCommandPalette}
+              >
+                <FolderPlusIcon className="size-3.5" />
+              </SidebarHeaderIconButton>
+            </div>
           ) : null}
           {/* A scope can hide every active thread; say so even when its project still has settled ones. */}
           {showEmptyState ? (

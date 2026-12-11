@@ -200,6 +200,20 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       staleTimeMs: 0,
       idleTtlMs: 0,
     }),
+    // TCb: what one thread's turns used. A running thread is asked again every few seconds.
+    threadTokenUsage: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:thread-token-usage",
+      tag: ORCHESTRATION_V2_WS_METHODS.getThreadTokenUsage,
+      staleTimeMs: 0,
+      idleTtlMs: 60_000,
+    }),
+    runningThreadTokenUsage: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:running-thread-token-usage",
+      tag: ORCHESTRATION_V2_WS_METHODS.getThreadTokenUsage,
+      staleTimeMs: 0,
+      idleTtlMs: 0,
+      refreshIntervalMs: 5_000,
+    }),
     stopWorkflow: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:orchestration:stop-workflow",
       tag: ORCHESTRATION_V2_WS_METHODS.stopWorkflow,

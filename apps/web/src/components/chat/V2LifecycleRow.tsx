@@ -73,6 +73,7 @@ import {
 } from "../../providerInstances";
 import { formatShortTimestamp } from "../../timestampFormat";
 import { getTriggerDisplayModelName } from "./providerIconUtils";
+import { agentTintClass } from "./agentTint";
 import { ProviderInstanceIcon, providerTextColor } from "./ProviderInstanceIcon";
 import { cn } from "~/lib/utils";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
@@ -86,6 +87,7 @@ import {
   SubagentStopButton,
   type SubagentStopInput,
 } from "./SubagentControls";
+import { SubagentTokens } from "./SubagentTokens";
 import { SubagentWork } from "./SubagentWork";
 import { TimelineRowCtx } from "./timelineRowContext";
 
@@ -285,7 +287,8 @@ function SubagentAvatar({
     <span
       aria-hidden
       className={cn(
-        "relative inline-flex size-6 shrink-0 items-center justify-center rounded-full border border-border/70 bg-muted ring-2 ring-background",
+        "relative inline-flex size-6 shrink-0 items-center justify-center rounded-full ring-2 ring-background",
+        agentTintClass(driver),
         className,
       )}
     >
@@ -376,6 +379,32 @@ export function EnvironmentSubagentAvatar({
       showBadge={showBadge}
       anyInstanceBadge={anyInstanceBadge}
     />
+  );
+}
+
+/** TCb: the agent speaking, above the first thing it does in a turn. */
+export function AgentTurnHeader({
+  environmentId,
+  providerInstanceId,
+}: {
+  environmentId: EnvironmentId;
+  providerInstanceId: ProviderInstanceId;
+}) {
+  const settings = useAtomValue(serverEnvironment.settingsValueAtom(environmentId));
+  const name = useAtomValue(serverEnvironment.providersValueAtom(environmentId), (providers) => {
+    const derived = deriveProviderInstanceEntries(providers ?? []);
+    const entries = settings ? brandProviderInstanceEntries(derived, settings) : derived;
+    return entries.find((entry) => entry.instanceId === providerInstanceId)?.displayName;
+  });
+  if (name === undefined) return null;
+  return (
+    <div className="flex items-center gap-2 pt-1 pb-2 text-sm font-semibold text-foreground">
+      <EnvironmentSubagentAvatar
+        environmentId={environmentId}
+        providerInstanceId={providerInstanceId}
+      />
+      {name}
+    </div>
   );
 }
 
@@ -588,8 +617,10 @@ function SubagentTimelineLink(props: {
         live={isOrchestrationV2WorkActive(liveStatus) && liveStatus !== "pending"}
         statusLabel={statusLabel}
         detail={detail}
+        reports={props.event !== undefined}
         trailing={props.event ? props.event.timestamp : <SubagentElapsed agent={timing} />}
         trouble={agent === null ? null : subagentTrouble(agent)}
+        usedTokens={agent?.usedTokens ?? null}
         model={agent?.model ?? null}
         modelSelection={agent?.modelSelection}
         openTrigger={trigger(open, { panel })}
@@ -740,8 +771,11 @@ function SubagentCard(props: {
   readonly live: boolean;
   readonly statusLabel: string;
   readonly detail: string | null;
+  /** The card tells that the subagent handed back its work, so it says what came back. */
+  readonly reports: boolean;
   readonly trailing: ReactNode;
   readonly trouble: SubagentTrouble | null;
+  readonly usedTokens: number | null;
   readonly model: string | null;
   readonly modelSelection: OrchestrationV2Subagent["modelSelection"];
   readonly openTrigger: ReturnType<ReturnType<typeof useSideThreadTrigger>>;
@@ -782,19 +816,21 @@ function SubagentCard(props: {
     : trouble?.quietSince != null
       ? gt`No activity since ${{ time: formatShortTimestamp(trouble.quietSince, ctx.timestampFormat) }}. The main agent has been told.`
       : props.detail;
-  // A card that went quiet is open, and says so all the same.
-  const line = expanded && trouble?.quietSince == null ? branch : detail;
-  const summary = [runner.model, line].filter(Boolean).join(" · ");
+  const headline = [props.title, runner.model].filter(Boolean).join(" · ");
+  const handedBack = status === "completed" && trouble === null;
+  // A card that went quiet is open, and says so all the same. A finished one reads on one line.
+  const line =
+    expanded && trouble?.quietSince == null ? branch : handedBack && !props.reports ? null : detail;
   return (
     <div
       data-v2-item-type="subagent"
-      className="my-1 overflow-hidden rounded-lg border border-border/70 bg-card/40"
+      className="my-1.5 overflow-hidden rounded-xl border border-input bg-card"
     >
       <div className="flex min-w-0 items-center pe-1.5">
         <button
           type="button"
           aria-expanded={expanded}
-          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2.5 py-2 text-left transition-colors hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+          className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
           onClick={(event) =>
             toggle(
               event.currentTarget.closest<HTMLElement>("[data-timeline-row-id]")?.dataset
@@ -809,32 +845,41 @@ function SubagentCard(props: {
             status={status}
           />
           <span className="min-w-0 flex-1">
-            <span className="flex min-w-0 items-baseline gap-2 text-xs">
+            <span className="flex min-w-0 items-baseline gap-2 text-sm">
               {runner.name === null ? null : (
                 <span className="shrink-0 font-semibold text-foreground">{runner.name}</span>
               )}
-              <span className="min-w-0 truncate text-foreground">{props.title}</span>
+              <span className="min-w-0 truncate text-muted-foreground">{headline}</span>
             </span>
-            {summary ? (
+            {line ? (
               <span
                 className={cn(
-                  "block truncate text-2xs leading-relaxed",
+                  "block truncate text-xs leading-relaxed",
                   props.status === "failed" ? "text-destructive" : "text-muted-foreground",
                 )}
               >
-                {summary}
+                {line}
               </span>
             ) : null}
           </span>
+          {queued ? null : (
+            <SubagentTokens
+              threadRef={props.childRef}
+              live={props.live || resumed}
+              reported={props.usedTokens}
+            />
+          )}
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
             {props.trailing}
           </span>
-          <Badge size="sm" variant={trouble?.variant ?? STATUS_BADGE_VARIANTS[status]}>
+          <Badge size="pill" variant={trouble?.variant ?? STATUS_BADGE_VARIANTS[status]}>
             {trouble !== null
               ? m(trouble.label)
               : resumed
                 ? m(subagentStatusVisual(status).label)
-                : props.statusLabel}
+                : handedBack
+                  ? gt({ context: "a subagent finished and returned its work" })`Handed back`
+                  : props.statusLabel}
           </Badge>
           <ChevronDownIcon
             aria-hidden

@@ -3733,9 +3733,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     )
       return;
     const { messages } = projection;
+    // TCb: a subagent's card has no queue to review, so what a restart held there runs once the
+    // run the restart cut has been finished. A Stop never leads to such a run.
+    const finishesRestartedSubagent =
+      projection.thread.lineage.relationshipToParent === "subagent" &&
+      projection.runs.find((run) => run.id === completedRunId)?.restartContinuationOfRunId !==
+        undefined;
     const unattended = new Set(
       messages
-        .filter((message) => message.createdBy !== "user" || message.scheduledTaskId !== undefined)
+        .filter(
+          (message) =>
+            finishesRestartedSubagent ||
+            message.createdBy !== "user" ||
+            message.scheduledTaskId !== undefined,
+        )
         .map((message) => message.id),
     );
     const now = yield* DateTime.now;
@@ -15058,6 +15069,28 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   );
 
+  // TCb: nothing in this child runs or is about to; its task is open only because of a message the
+  // user queued that a restart held. No run is left for a Stop to interrupt, so it ends the task.
+  const waitsOnlyForHeldMessage = Effect.fn("Orchestrator.waitsOnlyForHeldMessage")(function* (
+    childThreadId: ThreadId,
+  ) {
+    const child = yield* projectionStore.getThreadRecords(
+      childThreadId,
+      ["runs", "messages", "subagents", "providerThreads"],
+      { messageRoles: ["user"] },
+    );
+    if (!delegatedTaskProgress(child).onlyAwaitsUserRun) return false;
+    const { state, resultRun } = delegatedTaskProgress({
+      ...child,
+      runs: child.runs.filter((run) => run.status !== "queued"),
+    });
+    return (
+      state === "result_available" &&
+      resultRun !== undefined &&
+      !(yield* childAwaitsRestartContinuation(child.runs, resultRun))
+    );
+  });
+
   const dispatchSubagentStop = Effect.fn("Orchestrator.dispatchSubagentStop")(function* (
     command: Extract<OrchestrationV2Command, { readonly type: "subagent.stop" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
@@ -15088,14 +15121,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       );
       const active = isOrchestrationV2WorkActive(subagent.status);
-      if (
-        active &&
-        child !== null &&
-        ((child.thread.forkedFrom?.type === "node" &&
-          child.thread.forkedFrom.nodeId === subagent.id) ||
-          child.runs.some((run) => run.delegatedTaskId === subagent.id))
-      )
-        return;
+      if (active && child !== null) {
+        if (child.runs.some((run) => run.delegatedTaskId === subagent.id)) return;
+        if (
+          child.thread.forkedFrom?.type === "node" &&
+          child.thread.forkedFrom.nodeId === subagent.id &&
+          !(yield* waitsOnlyForHeldMessage(childThreadId).pipe(
+            Effect.mapError(
+              (cause) => new OrchestratorProjectionError({ threadId: childThreadId, cause }),
+            ),
+          ))
+        )
+          return;
+      }
       const records = yield* loadProjectionForCommand(command, ["nodes", "turnItems"], {
         turnItemTypes: ["subagent"],
         turnItemRunIds: [subagent.runId],

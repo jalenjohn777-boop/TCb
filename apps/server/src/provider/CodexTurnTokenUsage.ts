@@ -133,6 +133,23 @@ export function accumulateCodexTurnTokenUsage(
   }
 }
 
+/** TCb: what a running turn used so far. */
+export function runningCodexTurnTokenUsage(
+  state: CodexTurnTokenUsageState,
+  turnId: string,
+): TurnTokenUsage | undefined {
+  const usage = state.byTurnId.get(turnId);
+  if (!usage?.observed) return undefined;
+  return {
+    usageStatus: "partial",
+    usageScope: "main_agent",
+    inputTokens: usage.inputTokens,
+    cachedInputTokens: Math.min(usage.inputTokens, usage.cachedInputTokens),
+    outputTokens: usage.outputTokens,
+    hasSubagents: usage.hasSubagents,
+  };
+}
+
 /** `model` is the thread model Codex last reported, which a reroute replaces. */
 export function completeCodexTurnTokenUsage(
   state: CodexTurnTokenUsageState,

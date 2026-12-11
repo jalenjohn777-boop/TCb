@@ -41,6 +41,7 @@ import { useRightPanelActions } from "./chat/useRightPanelActions";
 import { type TerminalLaunchContext, useChatTerminalActions } from "./chat/useChatTerminalActions";
 import { useComposerSend } from "./chat/useComposerSend";
 import { useComposerResume } from "./chat/useComposerResume";
+import { AgentsColumn } from "./chat/AgentsColumn";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
@@ -79,6 +80,7 @@ import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
 import * as Schema from "effect/Schema";
 import {
+  isOrchestrationV2WorkActive,
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   AuthPreviewOperateScope,
@@ -3822,6 +3824,10 @@ export default function ChatView(props: ChatViewProps) {
     projectId: detailsProjectId,
     worktreePath: detailsWorktreePath,
   } = activeThread;
+  const subagents = serverProjection?.subagents ?? [];
+  const subagentsDone = subagents.filter(
+    ({ status }) => !isOrchestrationV2WorkActive(status),
+  ).length;
   const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
 
   const content = (
@@ -3885,6 +3891,9 @@ export default function ChatView(props: ChatViewProps) {
               }
               activeProject={activeProject ?? null}
               parentThreadLink={headerParentThreadLink}
+              mainAgentName={selectedProviderEntry?.displayName ?? null}
+              subagentsDone={subagentsDone}
+              subagentsTotal={subagents.length}
               onOpenThread={onOpenRelatedThreadStable}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
               onNewThreadInProject={handleNewThreadInActiveProjectStable}
@@ -4408,7 +4417,11 @@ export default function ChatView(props: ChatViewProps) {
                     </div>
                     <div
                       aria-hidden
-                      className="h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]"
+                      className={cn(
+                        "h-[calc(env(safe-area-inset-bottom)+1rem)] sm:h-[calc(env(safe-area-inset-bottom)+1.25rem)]",
+                        // TCb: the conversation ends at the composer instead of showing under it.
+                        !isDraftHeroState && "bg-background",
+                      )}
                     />
                   </div>
                 </div>
@@ -4518,6 +4531,14 @@ export default function ChatView(props: ChatViewProps) {
               </>
             )}
           </ThreadFindCanvas>
+          {embedded ? null : (
+            <AgentsColumn
+              environmentId={detailsEnvironmentId}
+              mainInstanceId={activeProviderInstanceId}
+              providers={providerStatuses}
+              sources={serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES}
+            />
+          )}
         </div>
 
         {embedded ? null : (

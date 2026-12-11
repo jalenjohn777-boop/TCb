@@ -9361,6 +9361,28 @@ describe("ClaudeAdapterV2 background wake turns", () => {
         ),
         [117_000, 117_000, 117_000, 117_000],
       );
+      // TCb: the running turn's total counts each answer once, and a compaction keeps it.
+      assert.deepEqual(
+        harness.events.flatMap((event) =>
+          event.type === "provider_turn.updated" &&
+          event.providerTurn.status === "running" &&
+          event.providerTurn.turnTokenUsage
+            ? [
+                [
+                  event.providerTurn.turnTokenUsage.inputTokens,
+                  event.providerTurn.turnTokenUsage.cachedInputTokens,
+                  event.providerTurn.turnTokenUsage.outputTokens,
+                ],
+              ]
+            : [],
+        ),
+        [
+          [1_210, 1_000, 1],
+          [1_210, 1_000, 20],
+          [1_025, 1_000, 50],
+          [1_025, 1_000, 50],
+        ],
+      );
     }).pipe(
       Effect.provide(
         Layer.mergeAll(
@@ -16344,6 +16366,7 @@ describe("ClaudeAdapterV2 background wake turns", () => {
           subtype: "task_progress",
           task_id: OUTER_TASK_ID,
           description: "Waiting on the nested check",
+          usage: { total_tokens: 4_321, tool_uses: 1, duration_ms: 10 },
           uuid: "00000000-0000-4000-8000-000000000984",
           session_id: WAKE_NATIVE_SESSION,
         }),
@@ -16442,6 +16465,8 @@ describe("ClaudeAdapterV2 background wake turns", () => {
       assert.equal(outer?.status, "completed");
       assert.equal(nested?.status, "completed");
       assert.equal(nested?.parentNodeId, outer?.id);
+      // TCb: the tokens Claude reports for a subagent.
+      assert.equal(outer?.usedTokens, 4_321);
       assert.deepEqual(
         subagentRouting(harness.events, []).assistantTexts(outer?.childThreadId ?? undefined),
         ["OUTER_WORKING", "OUTER_DONE"],

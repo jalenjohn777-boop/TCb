@@ -117,7 +117,8 @@ import { useOpenPrLink } from "~/lib/openPullRequestLink";
 import { useMediaQuery } from "~/hooks/useMediaQuery";
 import { cn } from "~/lib/utils";
 import { type TimestampFormat } from "@t3tools/contracts/settings";
-import { type HandoffTimelineRun } from "./V2LifecycleRow";
+import { deriveAgentTurnHeaders } from "./agentTurnHeaders";
+import { AgentTurnHeader, type HandoffTimelineRun } from "./V2LifecycleRow";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
 import { forwardWheelToTimeline } from "./timelineMinimapWheel";
@@ -1611,6 +1612,18 @@ const ConversationTimeline = memo(function ConversationTimeline({
             />
           ))
       : null;
+  // TCb: each turn opens with the name of the agent that runs it.
+  const agentHeaders = deriveAgentTurnHeaders(rows, runs);
+  const agentHeadersKey = JSON.stringify([...agentHeaders]);
+  const agentHeader = (rowId: string) => {
+    const providerInstanceId = agentHeaders.get(rowId);
+    return providerInstanceId === undefined ? null : (
+      <AgentTurnHeader
+        environmentId={activeThreadEnvironmentId}
+        providerInstanceId={providerInstanceId}
+      />
+    );
+  };
   const renderItem = ({ item }: { item: MessagesTimelineRow }) => (
     <TimelineRowCtx value={sharedState}>
       {gapControls(item.id)}
@@ -1627,6 +1640,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
           data-timeline-root="true"
         >
           <AudioPreviewUnmountContext value={onAudioUnmount}>
+            {agentHeader(item.id)}
             <TimelineRowContent row={item} />
           </AudioPreviewUnmountContext>
         </div>
@@ -1638,6 +1652,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     rowCount: rows.length,
     sharedState,
     gapRowsKey,
+    agentHeadersKey,
     gapLoading: gapSeamsByRow.size > 0 && historyLoading,
   };
   const timelineListFooter = (

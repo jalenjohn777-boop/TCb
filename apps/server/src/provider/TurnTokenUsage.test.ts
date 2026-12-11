@@ -3,12 +3,14 @@ import {
   claudeLedgerDelta,
   claudeModelLedger,
   normalizeClaudeTurnTokenUsage,
+  runningClaudeTurnTokenUsage,
 } from "./ClaudeTurnTokenUsage.ts";
 import {
   accumulateCodexTurnTokenUsage,
   completeCodexTurnTokenUsage,
   getCodexTurnAccumulator,
   makeCodexTurnTokenUsageState,
+  runningCodexTurnTokenUsage,
 } from "./CodexTurnTokenUsage.ts";
 
 const breakdown = (input: number, cached: number, output: number) => ({
@@ -25,6 +27,32 @@ const update = (total: ReturnType<typeof breakdown>, last = total) => ({
 });
 
 describe("billable native turn usage", () => {
+  it("tells what a running turn used so far", () => {
+    const state = makeCodexTurnTokenUsageState();
+    state.activeTurnId = "turn";
+    expect(runningCodexTurnTokenUsage(state, "turn")).toBeUndefined();
+    accumulateCodexTurnTokenUsage(state, "turn", update(breakdown(100, 40, 20)));
+    const running = {
+      usageStatus: "partial",
+      usageScope: "main_agent",
+      inputTokens: 100,
+      cachedInputTokens: 40,
+      outputTokens: 20,
+      hasSubagents: false,
+    };
+    expect(runningCodexTurnTokenUsage(state, "turn")).toEqual(running);
+    // Reading it leaves the turn's final count alone.
+    expect(completeCodexTurnTokenUsage(state, "turn", true)).toMatchObject({ inputTokens: 100 });
+
+    expect(runningClaudeTurnTokenUsage([])).toBeUndefined();
+    expect(
+      runningClaudeTurnTokenUsage([
+        { inputTokens: 60, cachedInputTokens: 0, outputTokens: 15 },
+        { inputTokens: 40, cachedInputTokens: 40, outputTokens: 5 },
+      ]),
+    ).toEqual(running);
+  });
+
   it("adds each Codex response once and excludes the prior resumed history", () => {
     const state = makeCodexTurnTokenUsageState();
     state.activeTurnId = "turn";

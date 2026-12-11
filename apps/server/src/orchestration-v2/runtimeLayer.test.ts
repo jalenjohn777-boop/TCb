@@ -8310,6 +8310,54 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     }),
   );
 
+  it.effect.each([
+    ["a subagent", "user"],
+    ["a thread", "issue"],
+  ] as const)(
+    "after a restart continuation completes, %s starts the held %s message",
+    ([kind, startsNext]) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const parentId = ThreadId.make(`runtime-layer-restart-held-parent-${startsNext}`);
+        const threadId = ThreadId.make(`runtime-layer-restart-held-${startsNext}`);
+        yield* queueTestThread(parentId);
+        const { send, runFor, end, startedRunIds, awaitHeld } = yield* queueTestThread(threadId);
+        if (kind === "a subagent") {
+          const { thread } = yield* orchestrator.getThreadProjection(threadId);
+          yield* eventSink.write({
+            events: [
+              {
+                id: EventId.make(`${threadId}:subagent`),
+                type: "thread.metadata-updated",
+                threadId,
+                occurredAt: yield* DateTime.now,
+                payload: {
+                  ...thread,
+                  lineage: {
+                    parentThreadId: parentId,
+                    rootThreadId: parentId,
+                    relationshipToParent: "subagent",
+                  },
+                },
+              },
+            ],
+          });
+        }
+        yield* send("cut", "agent", true);
+        yield* send("user", "user", false);
+        yield* send("issue", "agent", false);
+        yield* end("cut", "failed");
+        yield* awaitHeld("user");
+        yield* awaitHeld("issue");
+        yield* send("continuation", "agent", true);
+        yield* end("continuation", "completed", "", {
+          restartContinuationOfRunId: (yield* runFor("cut")).id,
+        });
+        assert.equal(yield* Queue.take(startedRunIds), (yield* runFor(startsNext)).id);
+      }),
+  );
+
   it.effect("keeps held agent messages while the thread's worktree setup is unresolved", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;

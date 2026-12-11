@@ -242,6 +242,27 @@ export function ThreadDetailsContext({ usage }: { readonly usage: ContextWindowS
   );
 }
 
+/** How fast a limit is used up, and when it resets. */
+export function useLimitDetails(
+  window: ServerProviderUsageWindow,
+  now: number,
+): ReadonlyArray<string> {
+  const gt = useGT();
+  const m = useMessages();
+  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const pace = paceOf(window, now);
+  const timeLeft = paceRemainingPercent(window, now);
+  const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
+  return [
+    pace && timeLeft !== null
+      ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
+      : null,
+    window.resetsAt && resetsAt > now
+      ? gt`Resets in ${{ duration: formatDuration(resetsAt - now, m) }} · ${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }}`
+      : null,
+  ].filter((detail) => detail !== null);
+}
+
 function LimitRow({
   window,
   now,
@@ -252,21 +273,9 @@ function LimitRow({
   readonly accountLabel?: string;
 }) {
   const gt = useGT();
-  const m = useMessages();
-  const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
   const left = remainingPercent(window);
-  const pace = paceOf(window, now);
   const timeLeft = paceRemainingPercent(window, now);
-  const resetsAt = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
-  const details = [
-    accountLabel || null,
-    pace && timeLeft !== null
-      ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
-      : null,
-    window.resetsAt && resetsAt > now
-      ? gt`Resets in ${{ duration: formatDuration(resetsAt - now, m) }} · ${{ time: formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m) }}`
-      : null,
-  ].filter((detail) => detail !== null);
+  const details = [...(accountLabel ? [accountLabel] : []), ...useLimitDetails(window, now)];
   return (
     <UsageRow
       label={window.label}

@@ -1115,11 +1115,17 @@ function upsertProviderTurn(
   next: OrchestrationV2ProviderTurn,
 ): Array<OrchestrationV2ProviderTurn> {
   const current = turns.find((turn) => turn.id === next.id);
+  // TCb: a turn that ends without a total keeps what it had reported until then.
+  const turnTokenUsage =
+    next.turnTokenUsage === undefined || next.turnTokenUsage.usageStatus === "unavailable"
+      ? (current?.turnTokenUsage ?? next.turnTokenUsage)
+      : next.turnTokenUsage;
   return upsertById(turns, {
     ...next,
     ...((next.tokenUsage ?? current?.tokenUsage) === undefined
       ? {}
       : { tokenUsage: next.tokenUsage ?? current?.tokenUsage }),
+    ...(turnTokenUsage === undefined ? {} : { turnTokenUsage }),
   });
 }
 

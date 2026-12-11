@@ -29,10 +29,13 @@ export function SubagentModelControl({
   environmentId,
   entry,
   size = "sm",
+  layout = "inline",
 }: {
   readonly environmentId: EnvironmentId;
   readonly entry: ProviderInstanceEntry;
   readonly size?: ComposerControlSize;
+  /** "rows" names the model and the effort on lines of their own. */
+  readonly layout?: "inline" | "rows";
 }) {
   const gt = useGT();
   const settings = useEnvironmentSettings(environmentId);
@@ -53,62 +56,94 @@ export function SubagentModelControl({
     );
   }
 
+  const modelPicker = (
+    <ProviderModelPicker
+      size={size}
+      environmentId={environmentId}
+      activeInstanceId={entry.instanceId}
+      model={saved?.model ?? ""}
+      lockedProvider={null}
+      instanceEntries={entries}
+      modelOptionsByInstance={optionsByInstance}
+      triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+      triggerAriaLabel={gt`Model ${{ name }} uses as a subagent`}
+      {...(saved === undefined
+        ? { triggerLabel: gt({ context: "subagent model not chosen" })`Not set` }
+        : {})}
+      disabled={!canWrite}
+      popupAlign="end"
+      onInstanceModelChange={(instanceId, model) => {
+        if (model === saved?.model) return;
+        updateSettings({ subagentModels: { [instanceId]: { model } } });
+      }}
+    />
+  );
+  const effortPicker =
+    saved === undefined ? null : (
+      <TraitsPicker
+        size={size}
+        provider={entry.driverKind}
+        models={entry.models}
+        model={saved.model}
+        modelOptions={saved.options}
+        allowPromptInjectedEffort={false}
+        includePlanAgent={selectsPlanAgent(saved.options)}
+        triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
+        disabled={!canWrite}
+        onModelOptionsChange={(options) =>
+          updateSettings({
+            subagentModels: {
+              [entry.instanceId]: {
+                model: saved.model,
+                ...(options === undefined ? {} : { options }),
+              },
+            },
+          })
+        }
+      />
+    );
+  const clear =
+    saved === undefined ? null : (
+      <Button
+        size="icon-xs"
+        variant="ghost"
+        disabled={!canWrite}
+        aria-label={gt`Clear ${{ name }}'s subagent model`}
+        onClick={() => updateSettings({ subagentModels: { [entry.instanceId]: null } })}
+      >
+        <XIcon />
+      </Button>
+    );
+
+  if (layout === "rows") {
+    return (
+      <div className="flex flex-col gap-1 text-xs text-foreground">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <span className="shrink-0">
+            <T context="label before a model picker">Model</T>
+          </span>
+          <span className="flex min-w-0 items-center">
+            {modelPicker}
+            {clear}
+          </span>
+        </div>
+        {effortPicker === null ? null : (
+          <div className="flex min-w-0 items-center justify-between gap-2">
+            <span className="shrink-0">
+              <T>Reasoning effort</T>
+            </span>
+            {effortPicker}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="ms-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-1">
-      <ProviderModelPicker
-        size={size}
-        environmentId={environmentId}
-        activeInstanceId={entry.instanceId}
-        model={saved?.model ?? ""}
-        lockedProvider={null}
-        instanceEntries={entries}
-        modelOptionsByInstance={optionsByInstance}
-        triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-        triggerAriaLabel={gt`Model ${{ name }} uses as a subagent`}
-        {...(saved === undefined
-          ? { triggerLabel: gt({ context: "subagent model not chosen" })`Not set` }
-          : {})}
-        disabled={!canWrite}
-        popupAlign="end"
-        onInstanceModelChange={(instanceId, model) => {
-          if (model === saved?.model) return;
-          updateSettings({ subagentModels: { [instanceId]: { model } } });
-        }}
-      />
-      {saved === undefined ? null : (
-        <>
-          <TraitsPicker
-            size={size}
-            provider={entry.driverKind}
-            models={entry.models}
-            model={saved.model}
-            modelOptions={saved.options}
-            allowPromptInjectedEffort={false}
-            includePlanAgent={selectsPlanAgent(saved.options)}
-            triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-            disabled={!canWrite}
-            onModelOptionsChange={(options) =>
-              updateSettings({
-                subagentModels: {
-                  [entry.instanceId]: {
-                    model: saved.model,
-                    ...(options === undefined ? {} : { options }),
-                  },
-                },
-              })
-            }
-          />
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            disabled={!canWrite}
-            aria-label={gt`Clear ${{ name }}'s subagent model`}
-            onClick={() => updateSettings({ subagentModels: { [entry.instanceId]: null } })}
-          >
-            <XIcon />
-          </Button>
-        </>
-      )}
+      {modelPicker}
+      {effortPicker}
+      {clear}
     </div>
   );
 }

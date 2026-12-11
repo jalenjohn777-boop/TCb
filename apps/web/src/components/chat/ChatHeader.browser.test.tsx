@@ -34,6 +34,9 @@ function header(title: string) {
         isServerThread
         activeProject={null}
         parentThreadLink={null}
+        mainAgentName={null}
+        subagentsDone={0}
+        subagentsTotal={0}
         onOpenThread={() => {}}
         rightPanelOpen={false}
         onNewThreadInProject={() => {}}

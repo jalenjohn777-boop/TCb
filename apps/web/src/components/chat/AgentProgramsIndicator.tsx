@@ -1,14 +1,13 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
 import { T } from "gt-react";
-import { TerminalSquareIcon } from "lucide-react";
 
-import { cn } from "~/lib/utils";
 import { agentProgramProviders, agentProgramsAttention } from "../../lib/agentPrograms";
 import { formatProviderDriverKindLabel } from "../../providerModels";
 import { useEnvironmentProviders } from "../../state/environments";
 import { AgentProgramDescription } from "../settings/AgentProgramsSettings";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { headerPillClass } from "./headerPill";
 
 /**
  * TCb: whether the thread's computer found each agent's program, which one it runs and whether
@@ -23,6 +22,12 @@ export function AgentProgramsIndicator({
   const providers = agentProgramProviders(providersByEnvironment.get(environmentId) ?? []);
   if (providers.length === 0) return null;
   const attention = agentProgramsAttention(providers);
+  const programs = providers.flatMap(({ program }) => (program === undefined ? [] : [program]));
+  const fromDesktop = programs.some(({ source }) => source === "desktop");
+  const selfChecks = programs.flatMap(({ selfCheck }) =>
+    selfCheck === undefined ? [] : [selfCheck],
+  );
+  const checked = selfChecks.length > 0 && selfChecks.every(({ status }) => status === "passed");
   return (
     <SharedTooltipTrigger
       side="bottom"
@@ -41,14 +46,10 @@ export function AgentProgramsIndicator({
       render={
         <Link
           to="/settings/agent-programs"
-          className={cn(
-            "inline-flex shrink-0 items-center gap-1 rounded-sm px-1 text-xs [-webkit-app-region:no-drag] transition-colors hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-            attention !== null ? "text-warning-foreground" : "text-muted-foreground",
-          )}
+          className={headerPillClass(attention !== null ? "warning" : "ok")}
         />
       }
     >
-      <TerminalSquareIcon aria-hidden className="size-3.5" />
       {attention === "missing" ? (
         <T>Program missing</T>
       ) : attention === "selfCheckFailed" ? (
@@ -56,7 +57,22 @@ export function AgentProgramsIndicator({
       ) : attention === "fallback" ? (
         <T>Program fell back</T>
       ) : (
-        <T>Programs</T>
+        <>
+          <span className="@4xl/chat-header:hidden">
+            <T context="chat header: the agents' programs">Programs</T>
+          </span>
+          <span className="hidden @4xl/chat-header:inline">
+            {fromDesktop && checked ? (
+              <T>Programs: from the desktop apps · self-check passed</T>
+            ) : fromDesktop ? (
+              <T>Programs: from the desktop apps</T>
+            ) : checked ? (
+              <T>Programs: self-check passed</T>
+            ) : (
+              <T>Programs: ready</T>
+            )}
+          </span>
+        </>
       )}
     </SharedTooltipTrigger>
   );

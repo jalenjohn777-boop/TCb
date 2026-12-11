@@ -3468,6 +3468,9 @@ describe("CodexAdapterV2 post-settle continuation", () => {
         assert.equal(contextReport.providerTurn.providerThreadId, harness.providerThread.id);
         assert.equal(contextReport.providerTurn.tokenUsage?.usedTokens, 15);
         assert.equal(contextReport.providerTurn.tokenUsage?.maxTokens, 200_000);
+        // TCb: a running turn says what it used so far.
+        assert.equal(contextReport.providerTurn.turnTokenUsage?.usageStatus, "partial");
+        assert.isAbove(contextReport.providerTurn.turnTokenUsage?.inputTokens ?? 0, 0);
       }
       const completed = harness.events.find(
         (event) =>

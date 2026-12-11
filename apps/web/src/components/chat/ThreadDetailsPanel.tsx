@@ -31,6 +31,7 @@ import {
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
 import { ThreadDetailsSubagents } from "./ThreadDetailsSubagents";
+import { selectAgentsColumnVisible, useAgentsColumnStore } from "./agentsColumnStore";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
@@ -104,6 +105,8 @@ interface ThreadDetailsPanelProps extends Pick<
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const visible = useClientSettings(resolveThreadDetailsVisibility);
   const order = useClientSettings(resolveThreadDetailsOrder);
+  // The column beside the chat already shows the agents.
+  const agentsColumnVisible = useAgentsColumnStore(selectAgentsColumnVisible);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
   const t3File = useT3ProjectFileState(
     props.environmentId,
@@ -309,10 +312,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               />
             ) : null,
           subagents:
-            density === "full" && visible.subagents ? (
+            density === "full" && visible.subagents && !agentsColumnVisible ? (
               <ThreadDetailsSubagents
                 environmentId={props.environmentId}
                 mainInstanceId={props.usage.providerInstanceId}
+                providers={props.usage.providers}
+                sources={props.usage.sources}
               />
             ) : null,
           tasks:

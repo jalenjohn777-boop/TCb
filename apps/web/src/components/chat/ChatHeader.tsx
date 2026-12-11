@@ -16,7 +16,8 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { T, useGT, Var } from "gt-react";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, UsersRoundIcon } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import {
   memo,
   useEffect,
@@ -52,7 +53,10 @@ import { useClientSettings } from "../../hooks/useSettings";
 import { GuestShareIndicator } from "./GuestShareControls";
 import { AgentProgramsIndicator } from "./AgentProgramsIndicator";
 import { NetworkProxyIndicator } from "./NetworkProxyIndicator";
+import { useAgentsColumnStore } from "./agentsColumnStore";
+import { headerPillClass } from "./headerPill";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { Toggle } from "../ui/toggle";
 
 interface ChatHeaderProps {
   activeThreadEnvironmentId: EnvironmentId;
@@ -62,6 +66,11 @@ interface ChatHeaderProps {
   isServerThread: boolean;
   activeProject: EnvironmentProject | null;
   parentThreadLink: { threadId: ThreadId; title: string } | null;
+  /** The agent that answers in this thread. */
+  mainAgentName: string | null;
+  /** How many of the thread's subagents are done, of how many it started. */
+  subagentsDone: number;
+  subagentsTotal: number;
   onOpenThread: (threadId: ThreadId) => void;
   rightPanelOpen: boolean;
   onNewThreadInProject: () => void;
@@ -87,6 +96,9 @@ export const ChatHeader = memo(function ChatHeader({
   isServerThread,
   activeProject,
   parentThreadLink,
+  mainAgentName,
+  subagentsDone,
+  subagentsTotal,
   onOpenThread,
   rightPanelOpen,
   onNewThreadInProject,
@@ -167,7 +179,7 @@ export const ChatHeader = memo(function ChatHeader({
       stopObserving();
     };
   }, [
-    // Title, font and rename changes resize the breadcrumb text without resizing the list, so it re-measures.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Title, font and rename changes resize the breadcrumb text without resizing the list, so it re-measures.
     activeProjectName,
     activeThreadTitle,
     parentThreadLink,
@@ -275,14 +287,14 @@ export const ChatHeader = memo(function ChatHeader({
     <div
       ref={breadcrumbContainerRef}
       className={cn(
-        "flex min-w-0 flex-1 items-center gap-2 sm:gap-3",
+        "@container/chat-header flex min-w-0 flex-1 items-center gap-2",
         rightPanelOpen ? "pr-10" : "pr-24",
       )}
       onContextMenu={handleHeaderContextMenu}
     >
       <WorkspaceBreadcrumb
         ariaLabel={gt`Thread breadcrumb`}
-        className="flex-1 overflow-clip [overflow-clip-margin:2px]"
+        className="min-w-24 flex-initial overflow-clip [overflow-clip-margin:2px]"
       >
         {activeProject ? (
           <>
@@ -350,7 +362,7 @@ export const ChatHeader = memo(function ChatHeader({
             </WorkspaceBreadcrumbSeparator>
           </>
         ) : null}
-        <WorkspaceBreadcrumbItem current className="min-w-10 flex-1">
+        <WorkspaceBreadcrumbItem current className="min-w-10 flex-initial">
           {renamingTitle !== null ? (
             <input
               autoFocus
@@ -429,12 +441,57 @@ export const ChatHeader = memo(function ChatHeader({
           ) : null}
         </WorkspaceBreadcrumbItem>
       </WorkspaceBreadcrumb>
+      {mainAgentName === null ? null : (
+        <span className="hidden h-6 shrink-0 items-center rounded-full bg-info/12 px-2.5 text-xs whitespace-nowrap text-info-foreground @lg/chat-header:inline-flex">
+          <T>
+            Main agent <Var>{mainAgentName}</Var>
+          </T>
+        </span>
+      )}
+      <span className="min-w-0 flex-1" />
+      {subagentsTotal > 0 ? (
+        <span className="hidden shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums @md/chat-header:inline">
+          {gt`Subtasks ${{ done: subagentsDone }} / ${{ total: subagentsTotal }}`}
+        </span>
+      ) : null}
       {isServerThread ? <GuestShareIndicator threadRef={activeThreadRef} /> : null}
       <NetworkProxyIndicator
         key={activeThreadEnvironmentId}
         environmentId={activeThreadEnvironmentId}
       />
       <AgentProgramsIndicator environmentId={activeThreadEnvironmentId} />
+      <Link
+        to="/settings/general"
+        className={cn(headerPillClass("neutral"), "hidden @5xl/chat-header:inline-flex")}
+      >
+        <T context="chat header: opens the settings">Settings</T>
+      </Link>
+      <AgentsColumnToggle />
     </div>
   );
 });
+
+/** Shows or hides the agents column; gone while the window has no room for it. */
+function AgentsColumnToggle() {
+  const gt = useGT();
+  const { open, fits, setOpen } = useAgentsColumnStore();
+  if (!fits && !open) return null;
+  return (
+    <SharedTooltipTrigger
+      side="bottom"
+      render={<span className="flex shrink-0" />}
+      label={open ? gt`Hide the agents column` : gt`Show the agents column`}
+    >
+      <Toggle
+        className="shrink-0 [-webkit-app-region:no-drag]"
+        pressed={open}
+        onPressedChange={setOpen}
+        aria-label={gt`Agents column`}
+        variant="ghost"
+        size="sm"
+      >
+        <UsersRoundIcon className="size-4" />
+      </Toggle>
+    </SharedTooltipTrigger>
+  );
+}

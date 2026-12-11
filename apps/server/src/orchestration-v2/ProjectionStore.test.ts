@@ -49,6 +49,7 @@ import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
+import { readThreadTokenUsage } from "./threadTokenUsage.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import {
   buildBoundedThreadProjection,
@@ -3899,6 +3900,70 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
 
       const replaced = yield* projectionStore.getThreadProjection(threadId);
       assert.deepEqual(replaced.providerTurns[0]?.tokenUsage, replacementUsage);
+
+      // TCb: a turn that ends without a total keeps what it had reported until then.
+      assert.isNull(yield* readThreadTokenUsage(threadId));
+      const turnUsage = { usageScope: "main_agent", hasSubagents: false } as const;
+      const nextTurn = {
+        ...providerTurn,
+        id: ProviderTurnId.make("provider-turn:provider-usage-reload:2"),
+        ordinal: 2,
+      };
+      for (const [name, payload] of [
+        [
+          "counted",
+          {
+            ...providerTurn,
+            status: "completed" as const,
+            completedAt: now,
+            turnTokenUsage: {
+              ...turnUsage,
+              usageStatus: "complete" as const,
+              inputTokens: 100,
+              cachedInputTokens: 60,
+              outputTokens: 7,
+            },
+          },
+        ],
+        [
+          "running",
+          {
+            ...nextTurn,
+            tokenUsage: initialUsage,
+            turnTokenUsage: {
+              ...turnUsage,
+              usageStatus: "partial" as const,
+              inputTokens: 1_000,
+              cachedInputTokens: 900,
+              outputTokens: 30,
+            },
+          },
+        ],
+        [
+          "interrupted",
+          {
+            ...nextTurn,
+            status: "interrupted" as const,
+            completedAt: now,
+            turnTokenUsage: { ...turnUsage, usageStatus: "unavailable" as const },
+          },
+        ],
+      ] as const) {
+        yield* projectionStore.apply({
+          id: EventId.make(`event:provider-usage-reload:${name}`),
+          type: "provider-turn.updated",
+          threadId,
+          nodeId,
+          driver,
+          occurredAt: now,
+          payload,
+        });
+      }
+      assert.deepEqual(yield* readThreadTokenUsage(threadId), {
+        inputTokens: 1_100,
+        cachedInputTokens: 960,
+        outputTokens: 37,
+      });
     }),
   );
 

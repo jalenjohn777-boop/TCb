@@ -1147,6 +1147,8 @@ export const OrchestrationV2Subagent = Schema.Struct({
   failureKind: Schema.optional(Schema.Literals(["sign_in", "usage_limit", "connection", "other"])),
   /** TCb: no activity since then, and how often the main agent was told. Unset once it goes on. */
   quiet: Schema.optional(Schema.Struct({ since: Schema.DateTimeUtc, reports: NonNegativeInt })),
+  /** TCb: tokens the agent reports for the task, where its thread records no turns to count. */
+  usedTokens: Schema.optional(NonNegativeInt),
   workflow: Schema.optional(OrchestrationV2SubagentWorkflow),
   result: Schema.NullOr(Schema.String),
   startedAt: Schema.NullOr(Schema.DateTimeUtc),
@@ -4527,6 +4529,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getThreadTitles: "orchestration.getThreadTitles",
   getThreadLinkMetadata: "orchestration.getThreadLinkMetadata",
   getWorktreeThreadIds: "orchestration.getWorktreeThreadIds",
+  getThreadTokenUsage: "orchestration.getThreadTokenUsage",
   getOlderSettledThreads: "orchestration.getOlderSettledThreads",
   getThreadProjection: "orchestration.getThreadProjection",
   getWorkflowScript: "orchestration.getWorkflowScript",
@@ -4747,6 +4750,16 @@ export const OrchestrationV2GetWorktreeThreadIdsInput = Schema.Struct({
 });
 export type OrchestrationV2GetWorktreeThreadIdsInput =
   typeof OrchestrationV2GetWorktreeThreadIdsInput.Type;
+
+export const OrchestrationV2GetThreadTokenUsageInput = Schema.Struct({ threadId: ThreadId });
+
+/** TCb: what a thread's turns used so far. Input includes what the cache served. */
+export const OrchestrationV2ThreadTokenUsage = Schema.Struct({
+  inputTokens: NonNegativeInt,
+  cachedInputTokens: NonNegativeInt,
+  outputTokens: NonNegativeInt,
+});
+export type OrchestrationV2ThreadTokenUsage = typeof OrchestrationV2ThreadTokenUsage.Type;
 
 /**
  * The client's thread search, limited to `projectIds` when given (older servers ignore it). With
@@ -5342,6 +5355,10 @@ export const OrchestrationV2RpcSchemas = {
   getWorktreeThreadIds: {
     input: OrchestrationV2GetWorktreeThreadIdsInput,
     output: OrchestrationV2WorktreeThreadIds,
+  },
+  getThreadTokenUsage: {
+    input: OrchestrationV2GetThreadTokenUsageInput,
+    output: Schema.NullOr(OrchestrationV2ThreadTokenUsage),
   },
   getOlderSettledThreads: {
     input: OrchestrationV2GetOlderSettledThreadsInput,

@@ -36,6 +36,8 @@ import {
   claudeReportedContextWindow,
   claudeReportedContextWindows,
   normalizeClaudeTurnTokenUsage,
+  runningClaudeTurnTokenUsage,
+  type ClaudeResponseUsage,
   type ClaudeLedgerUsage,
   type ClaudeModelLedger,
 } from "../../provider/ClaudeTurnTokenUsage.ts";
@@ -5992,6 +5994,8 @@ interface ActiveClaudeTurnContext {
     requestedAt?: DateTime.Utc;
     usage: ClaudeMessageUsage | null;
   } | null;
+  // TCb: each response's usage by message id; a running turn's total is their sum.
+  readonly responseUsage: Map<string, ClaudeResponseUsage>;
   compactionTokens: number | undefined;
   readonly toolCalls: Map<string, ActiveClaudeToolCall>;
   // A successful status can precede the boundary that supplies its token counts.
@@ -7081,6 +7085,8 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
         const goalCheckedTurns = new Set<string>();
         // Background subagents can finish after root settlement; retain their registry for wake evidence and hydration.
         const sessionSubagentsByTaskId = yield* Ref.make(new Map<string, ActiveClaudeSubagent>());
+        // TCb: Claude reports a subagent's tokens on task frames that other code may hold or drop.
+        const subagentUsedTokens = new Map<string, number>();
         const sessionSubagentTaskIdsByToolUseId = yield* Ref.make(new Map<string, string>());
         const subagentClock = yield* Clock.Clock;
         const subagentLimit = makeClaudeSubagentLimit(() =>
@@ -7685,7 +7691,16 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           if ("inputTokens" in tokenUsage) {
             if (tokenUsage.inputTokens <= 0) return;
             context.compactionTokens = undefined;
+            const { inputTokens, cachedInputTokens, outputTokens } = tokenUsage;
+            if (context.streamUsage !== null) {
+              context.responseUsage.set(context.streamUsage.messageId, {
+                inputTokens,
+                cachedInputTokens,
+                outputTokens,
+              });
+            }
           }
+          const turnTokenUsage = runningClaudeTurnTokenUsage(context.responseUsage.values());
           yield* emitProviderEvent({
             type: "provider_turn.updated",
             driver: CLAUDE_PROVIDER,
@@ -7705,6 +7720,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
               startedAt: context.startedAt,
               completedAt: null,
               tokenUsage,
+              ...(turnTokenUsage === undefined ? {} : { turnTokenUsage }),
               ...(context.executedModel === undefined ? {} : { model: context.executedModel }),
             },
           });
@@ -9419,6 +9435,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                     )
                   : undefined));
           const model = input.model ?? priorTask?.model ?? null;
+          const usedTokens = subagentUsedTokens.get(input.taskId);
           const movesToCurrentRun =
             input.reopen === true && input.status === "running" && existingSubagent !== undefined;
           const task = {
@@ -9460,6 +9477,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 }
               : {}),
             ...(input.progress === undefined ? {} : { progress: input.progress }),
+            ...(usedTokens === undefined ? {} : { usedTokens }),
             ...(workflowWithThreads === undefined ? {} : { workflow: workflowWithThreads }),
             ...(input.result === undefined ? {} : { result: input.result }),
             ...(isReopen ? { startedAt: now } : {}),
@@ -12226,6 +12244,13 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
           }
 
           const message = input.message;
+          if (
+            message.type === "system" &&
+            (message.subtype === "task_progress" || message.subtype === "task_notification")
+          ) {
+            const usedTokens = optionalClaudeUsageTokenCount(message.usage?.total_tokens);
+            if (usedTokens !== undefined) subagentUsedTokens.set(message.task_id, usedTokens);
+          }
           if (message.type === "prompt_suggestion") {
             // Arrives after `result`; offer it only while the completed turn is still the latest.
             // A continuation can settle from buffered frames first, so its suggestion may be a user turn's.
@@ -15629,6 +15654,7 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function* (
                 blocks: new Map(),
               },
               streamUsage: null,
+              responseUsage: new Map(),
               compactionTokens: undefined,
               toolCalls: new Map(),
               compaction: null,

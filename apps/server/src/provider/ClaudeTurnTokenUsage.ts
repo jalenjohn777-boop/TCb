@@ -147,6 +147,34 @@ export interface ClaudeTurnObservations {
   readonly ledger?: ClaudeLedgerUsage | undefined;
 }
 
+export type ClaudeResponseUsage = Pick<
+  TurnTokenUsage,
+  "inputTokens" | "cachedInputTokens" | "outputTokens"
+>;
+
+/** TCb: what a running turn's responses used so far. */
+export function runningClaudeTurnTokenUsage(
+  responses: Iterable<ClaudeResponseUsage>,
+): TurnTokenUsage | undefined {
+  let inputTokens = 0;
+  let cachedInputTokens = 0;
+  let outputTokens = 0;
+  for (const response of responses) {
+    inputTokens += response.inputTokens ?? 0;
+    cachedInputTokens += response.cachedInputTokens ?? 0;
+    outputTokens += response.outputTokens ?? 0;
+  }
+  if (inputTokens + outputTokens === 0) return undefined;
+  return {
+    usageStatus: "partial",
+    usageScope: "main_agent",
+    inputTokens,
+    cachedInputTokens,
+    outputTokens,
+    hasSubagents: false,
+  };
+}
+
 export function normalizeClaudeTurnTokenUsage(
   result:
     | {

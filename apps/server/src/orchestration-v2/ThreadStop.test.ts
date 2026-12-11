@@ -518,6 +518,59 @@ it.effect.each([
     }).pipe(Effect.provide(layerTest)),
 );
 
+it.effect.each([
+  ["completed", true, "cancelled"],
+  ["completed", false, "running"],
+  ["running", true, "running"],
+] as const)(
+  "A subagent's Stop ends its task when only a message a restart held is left (last run %s, held %s)",
+  ([runStatus, queueHeld, expected]) =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const parentThreadId = ThreadId.make("thread:held-message-parent");
+      yield* createWatchingThread(parentThreadId, 1);
+      yield* send(parentThreadId, "parent", "start_immediately");
+      const childThreadId = yield* delegate(parentThreadId, "held message task");
+      yield* send(childThreadId, "from the user", "queue_after_active");
+      const [first, queued] = (yield* orchestrator.getThreadProjection(childThreadId)).runs;
+      const now = yield* DateTime.now;
+      for (const run of [
+        {
+          ...first!,
+          status: runStatus,
+          startedAt: now,
+          completedAt: runStatus === "completed" ? now : null,
+        },
+        { ...queued!, queueHeld },
+      ])
+        yield* projections.apply({
+          id: EventId.make(`event:held-message:${run.id}`),
+          type: "run.updated",
+          threadId: childThreadId,
+          runId: run.id,
+          occurredAt: now,
+          payload: run,
+        });
+      const task = (yield* orchestrator.getThreadProjection(parentThreadId)).subagents[0]!;
+      yield* orchestrator.dispatch({
+        type: "subagent.stop",
+        commandId: CommandId.make("stop:held-message"),
+        threadId: parentThreadId,
+        runId: task.runId!,
+        subagentId: task.id,
+      });
+      const after = yield* orchestrator.getThreadProjection(parentThreadId);
+      const status = after.subagents[0]!.status;
+      assert.equal(status === "cancelled" ? status : "running", expected);
+      // The user's message stays in the subagent's thread, where they can still send it.
+      assert.equal(
+        (yield* orchestrator.getThreadProjection(childThreadId)).runs[1]?.status,
+        "queued",
+      );
+    }).pipe(Effect.provide(layerTest)),
+);
+
 it.effect("Stop still stops the thread when a delegated child cannot be read", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
